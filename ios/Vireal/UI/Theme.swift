@@ -31,6 +31,7 @@ import UIKit
 
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = Theme.background
+        navigationItem.largeTitleDisplayMode = hidesBottomBarWhenPushed ? .never : .always
         stack.axis = .vertical; stack.spacing = 18; stack.translatesAutoresizingMaskIntoConstraints = false
         scroll.translatesAutoresizingMaskIntoConstraints = false; scroll.keyboardDismissMode = .interactive
         view.addSubview(scroll); scroll.addSubview(stack)

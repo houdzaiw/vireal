@@ -6,15 +6,17 @@
 
 用 Xcode 26.6 或更新版本打开 `Vireal.xcodeproj`，选择 Vireal scheme 和 iPhone 模拟器。工程已经生成，普通使用不需要安装 XcodeGen。
 
-1. Debug 已默认载入 `Config/Staging.xcconfig`，地址和公钥已与当前预发布网页核对。若需要覆盖配置，再复制 `Config/Local.example.xcconfig` 为忽略的 `Config/Local.xcconfig`。
-2. API 为 `https://staging-api.usevireal.com`，Clerk 实例为 `infinite-shark-285.clerk.accounts.dev`。公钥在 `Staging.xcconfig` 中，不包含任何 Secret Key、密码或 JWT。URL 使用 `https:/$()/...` 写法，避免 xcconfig 将双斜线当注释。Release 需单独指定目标环境，不能默认当作生产包。
+1. Debug 固定使用预发布：`https://staging-api.usevireal.com` 与 Clerk 测试实例 `infinite-shark-285.clerk.accounts.dev`。Release 固定使用正式：`https://api.usevireal.com` 与 Clerk 正式实例 `clerk.usevireal.com`。两组公开公钥分别在 `Staging.xcconfig`、`Production.xcconfig`，启动时会校验环境、域名与公钥是否匹配。
+2. 如需同环境覆盖配置，分别复制 `Config/Staging.local.example.xcconfig` 到忽略的 `Config/Staging.local.xcconfig`，或复制 `Config/Production.local.example.xcconfig` 到忽略的 `Config/Production.local.xcconfig`。旧的 `Local.xcconfig` 不再被读取。URL 使用 `https:/$()/...` 写法，避免 xcconfig 将双斜线当注释。本地文件与应用中都不能放 Secret Key、密码或 JWT。
 3. 在 Clerk 对应实例核对 Native API 和原生应用注册。默认 Bundle ID 是 `com.usevireal.ios`，真机安装前按你的 Apple 账户设置 Team、Bundle ID 和所需关联域名能力。修改标识后同步 Clerk 注册。
 4. 默认会话令牌的 `aud` 必须与服务端 `CLERK_AUDIENCE` 一致。不要用缺失 `sid` 的普通 JWT 模板代替会话令牌。只有已验证模板保留全部必要会话字段时才设置可选模板名。
 5. 使用已获准的内测账户登录。没有自动注册、管理员密钥或设备 UUID 登录后门。
 
-未配置时 App 会明确显示配置缺失。Debug 仅在 `--ui-testing` 或 XCTest 宿主环境下启用内存测试服务；Release 不包含这些测试实现。普通 Debug 启动连接预发布服务。
+配置与构建环境不匹配时 App 会停止接入并显示错误。Debug 仅在 `--ui-testing` 或 XCTest 宿主环境下启用内存测试服务；Release 不包含这些测试实现。普通 Debug 启动连接预发布服务。正式环境使用独立的 Clerk Keychain 服务与未确认提交目录，切换构建环境后需要重新登录。
 
-`project.yml` 是工程结构来源，新增文件或调整工程设置后可以运行 `xcodegen generate --spec project.yml`。Clerk SDK 及间接依赖已固定在 `Package.resolved`。
+Debug 的 Xcode 控制台会打印 `[Vireal API]` 业务请求日志，包括环境、请求标识、尝试次数、脱敏路由、状态码、耗时和请求／响应的字节数及安全字段名。失败和令牌刷新重试各有记录，作品下载只记录文件大小。日志不会输出令牌、请求头、JSON 值、个人信息、照片或视频内容；Release 不输出此日志。Clerk SDK 与封面图片请求不在此日志范围内。
+
+`project.yml` 是工程结构来源，新增文件或调整工程设置后可以运行 `xcodegen generate --spec project.yml`。它使用 `Vendor/ClerkKit` 本地包；间接依赖已固定在 `Package.resolved`。
 
 ## 服务端变更
 

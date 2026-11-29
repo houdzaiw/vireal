@@ -110,7 +110,12 @@ import Photos
             guard let self else { return }; working = true; busy(true)
             work = Task { [weak self] in
                 guard let self else { return }; defer { working = false; busy(false) }
-                do { try await state.api.deleteTask(id: task.id); navigationController?.popViewController(animated: true) }
+                do {
+                    try await state.api.deleteTask(id: task.id)
+                    let tabs = tabBarController
+                    navigationController?.popToRootViewController(animated: false)
+                    tabs?.selectedIndex = 1
+                }
                 catch { showError(error, state: state) }
             }
         }

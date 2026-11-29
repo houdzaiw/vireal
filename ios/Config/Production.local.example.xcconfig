@@ -1,0 +1,6 @@
+// Optional production-only overrides. Never put a secret key, password or JWT here.
+// xcconfig treats // as a comment, so use https:/$()/ for URLs.
+VIREAL_API_ORIGIN = https:/$()/api.usevireal.com
+VIREAL_CLERK_PUBLISHABLE_KEY = pk_live_Y2xlcmsudXNldmlyZWFsLmNvbSQ
+VIREAL_CLERK_TOKEN_TEMPLATE =
+// DEVELOPMENT_TEAM = YOUR_APPLE_TEAM

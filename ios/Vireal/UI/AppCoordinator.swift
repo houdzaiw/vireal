@@ -12,10 +12,26 @@ import UIKit
         let discover = CatalogController(state: state, coordinator: self)
         let works = WorksController(state: state, coordinator: self)
         let account = AccountController(state: state, coordinator: self)
+        tabs.tabBar.tintColor = Theme.accent
+        tabs.tabBar.unselectedItemTintColor = Theme.muted
+        let tabAppearance = UITabBarAppearance()
+        tabAppearance.configureWithDefaultBackground()
+        tabAppearance.backgroundColor = Theme.panel
+        tabs.tabBar.standardAppearance = tabAppearance
+        tabs.tabBar.scrollEdgeAppearance = tabAppearance
         tabs.viewControllers = [discover, works, account].enumerated().map { index, controller in
             let nav = UINavigationController(rootViewController: controller)
             nav.navigationBar.prefersLargeTitles = true
-            nav.tabBarItem = UITabBarItem(title: ["发现", "作品", "我的"][index], image: UIImage(systemName: ["sparkles", "play.rectangle", "person.crop.circle"][index]), tag: index)
+            nav.navigationBar.tintColor = Theme.accent
+            let appearance = UINavigationBarAppearance()
+            appearance.configureWithDefaultBackground()
+            appearance.backgroundColor = Theme.background
+            appearance.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
+            appearance.titleTextAttributes = [.foregroundColor: UIColor.white]
+            nav.navigationBar.standardAppearance = appearance
+            nav.navigationBar.scrollEdgeAppearance = appearance
+            nav.navigationBar.compactAppearance = appearance
+            nav.tabBarItem = UITabBarItem(title: ["发现", "作品", "我的"][index], image: UIImage(systemName: ["square.grid.2x2", "play.rectangle.on.rectangle", "person.crop.circle"][index]), tag: index)
             return nav
         }
         window.rootViewController = tabs
@@ -44,11 +60,15 @@ import UIKit
     func create(effect: Effect, from controller: UIViewController) {
         login(from: controller) { [weak self, weak controller] in
             guard let self else { return }
-            controller?.navigationController?.pushViewController(CreateController(effect: effect, state: state, coordinator: self), animated: true)
+            let destination = CreateController(effect: effect, state: state, coordinator: self)
+            destination.hidesBottomBarWhenPushed = true
+            controller?.navigationController?.pushViewController(destination, animated: true)
         }
     }
     func openTask(_ task: VideoTask, from controller: UIViewController) {
-        controller.navigationController?.pushViewController(TaskController(task: task, state: state), animated: true)
+        let destination = TaskController(task: task, state: state)
+        destination.hidesBottomBarWhenPushed = true
+        controller.navigationController?.pushViewController(destination, animated: true)
     }
     func showWorks() { tabs.selectedIndex = 1 }
     func becameActive() {

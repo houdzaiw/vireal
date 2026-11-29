@@ -1,5 +1,58 @@
 import Foundation
 
+// The log format deliberately accepts only fixed route names, byte counts and JSON field names.
+// Never pass a raw URL, header, JSON value, error description or media body to the sink.
+struct APILog {
+    static func route(_ path: String) -> String {
+        let path = String(path.prefix(while: { $0 != "?" }))
+        switch path {
+        case "effect-catalog", "paypal/config", "auth/session", "auth/logout", "wallet",
+             "uploads/images", "video-tasks", "users/me":
+            return "/api/v1/app/" + path
+        default:
+            if path.hasPrefix("video-tasks/"), path.dropFirst("video-tasks/".count).split(separator: "/").count == 1 {
+                return "/api/v1/app/video-tasks/:id"
+            }
+            if path.hasPrefix("video-tasks/"), path.hasSuffix("/download"),
+               path.dropFirst("video-tasks/".count).split(separator: "/").count == 2 {
+                return "/api/v1/app/video-tasks/:id/download"
+            }
+            return "/api/v1/app/[redacted]"
+        }
+    }
+    static func requestSummary(_ body: Data?, contentType: String) -> String {
+        guard let body else { return "none" }
+        return "\(contentType.hasPrefix("multipart/") ? "multipart" : "json") \(body.count)B"
+    }
+    static func responseSummary(_ data: Data) -> String {
+        guard data.count <= 16 * 1024 else { return "\(data.count)B" }
+        guard let object = try? JSONSerialization.jsonObject(with: data),
+              let fields = object as? [String: Any] else { return "\(data.count)B" }
+        let allowed: Set<String> = ["categories", "balance", "items", "tasks", "total", "status",
+                                    "region_allowed", "uploads_enabled", "generation_enabled", "detail"]
+        let names = fields.keys.filter { allowed.contains($0) }.sorted().joined(separator: ",")
+        return names.isEmpty ? "json \(data.count)B" : "json \(data.count)B fields=[\(names)]"
+    }
+    static func errorCode(_ error: Error) -> String {
+        if error is CancellationError { return "cancelled" }
+        if let error = error as? URLError { return "URL(\(error.code.rawValue))" }
+        return "transport failure"
+    }
+    static func line(id: String, environment: String, method: String, path: String, attempt: Int,
+                     started: Date, status: Int? = nil, error: String? = nil,
+                     request: String, response: String) -> String {
+        let milliseconds = max(0, Int(Date().timeIntervalSince(started) * 1_000))
+        let speed: String
+        if error != nil || !(200..<300).contains(status ?? 0) { speed = "verySlow" }
+        else if milliseconds <= 300 { speed = "fast" }
+        else if milliseconds <= 800 { speed = "normal" }
+        else if milliseconds <= 1_500 { speed = "slow" }
+        else { speed = "verySlow" }
+        let result = status.map(String.init) ?? (error ?? "no HTTP response")
+        return "[Vireal API] \(Date().formatted(.iso8601)) env=\(environment) id=\(id) attempt=\(attempt) \(method) \(route(path)) status=\(result) \(milliseconds)ms \(speed) request=\(request) response=\(response)"
+    }
+}
+
 @MainActor protocol VirealAPI: AnyObject, Sendable {
     func catalog() async throws -> Catalog
     func availability() async throws -> Availability
@@ -30,9 +83,12 @@ final class APIRedirectPolicy: NSObject, URLSessionTaskDelegate, Sendable {
     let origin: URL
     private let auth: any Authentication
     private let session: URLSession
+    private let logSink: (String) -> Void
 
-    init(origin: URL, auth: any Authentication, session: URLSession? = nil) {
+    init(origin: URL, auth: any Authentication, session: URLSession? = nil,
+         logSink: @escaping (String) -> Void = { Swift.print($0) }) {
         self.origin = origin; self.auth = auth
+        self.logSink = logSink
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 180
@@ -54,10 +110,26 @@ final class APIRedirectPolicy: NSObject, URLSessionTaskDelegate, Sendable {
         let detail = payload?["detail"] as? String
         return .backend(response.statusCode, detail ?? "服务暂不可用（\(response.statusCode)），请稍后重试。")
     }
+    private var logEnvironment: String {
+        switch origin.host {
+        case AppEnvironment.staging.apiHost: "staging"
+        case AppEnvironment.production.apiHost: "production"
+        default: "custom"
+        }
+    }
+    private func log(id: String, method: String, path: String, attempt: Int, started: Date,
+                     status: Int? = nil, error: String? = nil, request: String, response: String) {
+        #if DEBUG
+        logSink(APILog.line(id: id, environment: logEnvironment, method: method, path: path,
+                            attempt: attempt, started: started, status: status, error: error,
+                            request: request, response: response))
+        #endif
+    }
     private func data(_ path: String, method: String = "GET", body: Data? = nil,
                       contentType: String = "application/json", authenticated: Bool = true, key: String? = nil) async throws -> Data {
         let owner = authenticated ? auth.sessionID : nil
         if authenticated && owner == nil { throw ClientError.signedOut }
+        let logID = String(UUID().uuidString.prefix(8))
         for attempt in 0...1 {
             var request = URLRequest(url: endpoint(path))
             request.httpMethod = method
@@ -70,7 +142,21 @@ final class APIRedirectPolicy: NSObject, URLSessionTaskDelegate, Sendable {
                 request.setValue("Bearer \(try await auth.token(forceRefresh: attempt > 0))", forHTTPHeaderField: "Authorization")
                 guard owner == auth.sessionID else { throw ClientError.sessionChanged }
             }
-            let (data, rawResponse) = try await session.data(for: request)
+            let started = Date()
+            let data: Data
+            let rawResponse: URLResponse
+            do {
+                (data, rawResponse) = try await session.data(for: request)
+                log(id: logID, method: method, path: path, attempt: attempt + 1, started: started,
+                    status: (rawResponse as? HTTPURLResponse)?.statusCode,
+                    request: APILog.requestSummary(body, contentType: contentType),
+                    response: APILog.responseSummary(data))
+            } catch {
+                log(id: logID, method: method, path: path, attempt: attempt + 1, started: started,
+                    error: APILog.errorCode(error), request: APILog.requestSummary(body, contentType: contentType),
+                    response: "none")
+                throw error
+            }
             try Task.checkCancellation()
             guard !authenticated || owner == auth.sessionID else { throw ClientError.sessionChanged }
             guard let response = rawResponse as? HTTPURLResponse else { throw ClientError.invalidMedia }
@@ -112,17 +198,38 @@ final class APIRedirectPolicy: NSObject, URLSessionTaskDelegate, Sendable {
     func download(id: String) async throws -> URL {
         let owner = auth.sessionID
         guard owner != nil else { throw ClientError.signedOut }
+        let logID = String(UUID().uuidString.prefix(8))
         var request = URLRequest(url: endpoint("video-tasks/\(id)/download"))
         request.setValue("Vireal-iOS/0.1", forHTTPHeaderField: "User-Agent")
         request.setValue("Bearer \(try await auth.token(forceRefresh: false))", forHTTPHeaderField: "Authorization")
         guard owner == auth.sessionID else { throw ClientError.sessionChanged }
-        let (temporary, raw) = try await session.download(for: request)
+        let started = Date()
+        let temporary: URL
+        let raw: URLResponse
+        do {
+            (temporary, raw) = try await session.download(for: request)
+        } catch {
+            log(id: logID, method: "GET", path: "video-tasks/\(id)/download",
+                attempt: 1, started: started, error: APILog.errorCode(error), request: "none", response: "none")
+            throw error
+        }
         defer { try? FileManager.default.removeItem(at: temporary) }
+        let status = (raw as? HTTPURLResponse)?.statusCode
+        let errorBody = status.map({ (200..<300).contains($0) }) == false ? (try? Data(contentsOf: temporary)) : nil
+        let responseSummary: String
+        if let errorBody {
+            responseSummary = APILog.responseSummary(errorBody)
+        } else {
+            let bytes = (try? temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            responseSummary = "video \(bytes)B"
+        }
+        log(id: logID, method: "GET", path: "video-tasks/\(id)/download",
+            attempt: 1, started: started, status: status, request: "none", response: responseSummary)
         guard owner == auth.sessionID else { throw ClientError.sessionChanged }
         try Task.checkCancellation()
         guard let response = raw as? HTTPURLResponse else { throw ClientError.invalidMedia }
         guard (200..<300).contains(response.statusCode) else {
-            throw error(data: (try? Data(contentsOf: temporary)) ?? Data(), response: response)
+            throw error(data: errorBody ?? Data(), response: response)
         }
         guard response.mimeType == "video/mp4" else { throw ClientError.invalidMedia }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("VirealMedia", isDirectory: true)

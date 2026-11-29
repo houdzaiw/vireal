@@ -3,7 +3,8 @@ import Foundation
 @MainActor final class SubmissionStore {
     private let directory: URL
     init(directory: URL? = nil) throws {
-        self.directory = try directory ?? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("VirealPending", isDirectory: true)
+        let name = AppEnvironment.current == .production ? "VirealPendingProduction" : "VirealPending"
+        self.directory = try directory ?? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true,
                                               attributes: [.protectionKey: FileProtectionType.complete])
         var protected = self.directory

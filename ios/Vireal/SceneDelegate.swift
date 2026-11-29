@@ -34,7 +34,7 @@ import UIKit
         } catch {
             let controller = StackController(); controller.title = "Vireal"
             controller.loadViewIfNeeded(); controller.add("VIREAL ✦", style: .largeTitle, color: Theme.accent)
-            controller.add("测试版本尚未配置", style: .title2); controller.add(error.localizedDescription, color: Theme.muted)
+            controller.add("服务配置错误", style: .title2); controller.add(error.localizedDescription, color: Theme.muted)
             window.rootViewController = UINavigationController(rootViewController: controller)
         }
         window.makeKeyAndVisible()

@@ -1,5 +1,30 @@
 import Foundation
 
+enum AppEnvironment: String, Sendable {
+    case staging, production
+
+    static var current: Self {
+        #if DEBUG
+        .staging
+        #else
+        .production
+        #endif
+    }
+    var apiHost: String {
+        switch self {
+        case .staging: "staging-api.usevireal.com"
+        case .production: "api.usevireal.com"
+        }
+    }
+    var clerkHost: String {
+        switch self {
+        case .staging: "infinite-shark-285.clerk.accounts.dev"
+        case .production: "clerk.usevireal.com"
+        }
+    }
+    var keyPrefix: String { self == .staging ? "pk_test_" : "pk_live_" }
+}
+
 struct AppConfiguration: Sendable {
     let origin: URL
     let publishableKey: String
@@ -9,9 +34,10 @@ struct AppConfiguration: Sendable {
         let originText = bundle.object(forInfoDictionaryKey: "VirealAPIOrigin") as? String ?? ""
         let key = bundle.object(forInfoDictionaryKey: "VirealClerkPublishableKey") as? String ?? ""
         let template = bundle.object(forInfoDictionaryKey: "VirealClerkTokenTemplate") as? String ?? ""
-        return try validate(originText: originText, key: key, template: template)
+        return try validate(originText: originText, key: key, template: template, expectedEnvironment: .current)
     }
-    static func validate(originText: String, key: String, template: String = "") throws -> Self {
+    static func validate(originText: String, key: String, template: String = "",
+                         expectedEnvironment: AppEnvironment? = nil) throws -> Self {
         let encodedHost = String(key.dropFirst(8)).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         let paddedHost = encodedHost + String(repeating: "=", count: (4 - encodedHost.count % 4) % 4)
         guard let url = URL(string: originText), url.scheme == "https", url.host != nil,
@@ -20,7 +46,9 @@ struct AppConfiguration: Sendable {
               key.hasPrefix("pk_test_") || key.hasPrefix("pk_live_"), !key.contains("REPLACE"),
               let bytes = Data(base64Encoded: paddedHost), let host = String(data: bytes, encoding: .utf8),
               host.hasSuffix("$"), !host.contains("/"), !host.contains(":"),
-              URL(string: "https://" + String(host.dropLast()))?.host != nil else {
+              URL(string: "https://" + String(host.dropLast()))?.host != nil,
+              expectedEnvironment.map({ url.host == $0.apiHost && url.port == nil &&
+                  key.hasPrefix($0.keyPrefix) && String(host.dropLast()) == $0.clerkHost }) ?? true else {
             throw ClientError.configuration
         }
         return .init(origin: url, publishableKey: key, tokenTemplate: template.isEmpty ? nil : template)
@@ -39,7 +67,7 @@ enum ClientError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .configuration: "测试版本尚未配置服务。请在 Xcode 的 Local.xcconfig 中设置匹配的 API 地址和 Clerk 公钥。"
+        case .configuration: "服务配置与当前构建环境不匹配。请核对 Debug 的预发布配置或 Release 的正式配置及对应 Clerk 公钥。"
         case .signedOut: "请先登录。"
         case .sessionChanged: "账户状态已变化，请重新操作。"
         case .incompleteSignIn: "此账户还需额外验证。请先在网页完成验证后，再重新登录。"

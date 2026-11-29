@@ -72,6 +72,20 @@ import UniformTypeIdentifiers
         XCTAssertThrowsError(try AppConfiguration.validate(originText: "https://api.example.test", key: "sk_test_not-a-public-key"))
         XCTAssertThrowsError(try AppConfiguration.validate(originText: "https://api.example.test", key: "pk_test_invalid"))
     }
+    func testBuildEnvironmentsRejectCrossedAPIAndClerkInstances() throws {
+        let stagingKey = "pk_test_" + Data("infinite-shark-285.clerk.accounts.dev$".utf8).base64EncodedString()
+        let productionKey = "pk_live_" + Data("clerk.usevireal.com$".utf8).base64EncodedString()
+        XCTAssertNoThrow(try AppConfiguration.validate(originText: "https://staging-api.usevireal.com", key: stagingKey,
+                                                       expectedEnvironment: .staging))
+        XCTAssertNoThrow(try AppConfiguration.validate(originText: "https://api.usevireal.com", key: productionKey,
+                                                       expectedEnvironment: .production))
+        XCTAssertThrowsError(try AppConfiguration.validate(originText: "https://api.usevireal.com", key: stagingKey,
+                                                           expectedEnvironment: .production))
+        XCTAssertThrowsError(try AppConfiguration.validate(originText: "https://staging-api.usevireal.com", key: productionKey,
+                                                           expectedEnvironment: .staging))
+        XCTAssertThrowsError(try AppConfiguration.validate(originText: "https://api.usevireal.com:8443", key: productionKey,
+                                                           expectedEnvironment: .production))
+    }
     func testPhotoProcessingBakesOrientationAndRemovesLocation() async throws {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 3000, height: 2000), format: {
             let format = UIGraphicsImageRendererFormat(); format.scale = 1; return format

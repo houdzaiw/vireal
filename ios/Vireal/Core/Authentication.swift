@@ -17,7 +17,12 @@ import ClerkKit
     private var attempt: SignIn?
 
     init(configuration: AppConfiguration) {
-        clerk = Clerk.configure(publishableKey: configuration.publishableKey)
+        // Keep the existing staging identity, but give production a separate Keychain service.
+        // A build installed over another build must never reuse its Clerk session.
+        let service = Bundle.main.bundleIdentifier ?? "com.usevireal.ios"
+        let scopedService = AppEnvironment.current == .production ? service + ".production" : service
+        clerk = Clerk.configure(publishableKey: configuration.publishableKey,
+                                options: .init(keychainConfig: .init(service: scopedService)))
         template = configuration.tokenTemplate
         publishableKey = configuration.publishableKey
     }
@@ -56,7 +61,10 @@ import ClerkKit
         }
         // Clear the SDK's persisted native identity even when the device is offline.
         // Reconfiguring the same instance clears local storage, not other devices.
-        try await Clerk.reconfigure(publishableKey: publishableKey)
+        let service = Bundle.main.bundleIdentifier ?? "com.usevireal.ios"
+        let scopedService = AppEnvironment.current == .production ? service + ".production" : service
+        try await Clerk.reconfigure(publishableKey: publishableKey,
+                                    options: .init(keychainConfig: .init(service: scopedService)))
         if let remoteFailure { throw remoteFailure }
     }
 }

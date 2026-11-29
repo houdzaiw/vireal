@@ -1,0 +1,6 @@
+// Optional staging-only overrides. Never put a secret key, password or JWT here.
+// xcconfig treats // as a comment, so use https:/$()/ for URLs.
+VIREAL_API_ORIGIN = https:/$()/staging-api.usevireal.com
+VIREAL_CLERK_PUBLISHABLE_KEY = pk_test_aW5maW5pdGUtc2hhcmstMjg1LmNsZXJrLmFjY291bnRzLmRldiQ
+VIREAL_CLERK_TOKEN_TEMPLATE =
+// DEVELOPMENT_TEAM = YOUR_APPLE_TEAM

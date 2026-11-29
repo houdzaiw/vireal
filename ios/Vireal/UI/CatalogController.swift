@@ -23,7 +23,7 @@ import AVKit
         }
     }
     private func render() {
-        clear(); add("VIREAL ✦", style: .title1, color: Theme.accent)
+        clear(); add("找到你的下一种可能性。", style: .title2)
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") { add("本地界面测试 · 非真实服务", style: .caption1, color: Theme.accent) }
         #endif
@@ -35,7 +35,7 @@ import AVKit
         for (id, title) in [("all", "精选")] + categories.map({ ($0.slug, $0.nameZh) }) {
             row.addArrangedSubview(Theme.button(title, primary: selected == id) { [weak self] in self?.selected = id; self?.render() })
         }
-        stack.addArrangedSubview(bar); add("找到你的下一种\n可能性。", style: .largeTitle)
+        stack.addArrangedSubview(bar)
         let effects = categories.filter { selected == "all" || $0.slug == selected }.flatMap(\.effects)
         if effects.isEmpty { add("该分类暂无可用效果，试试其他分类。", color: Theme.muted) }
         var cards: [UIView] = []
@@ -53,7 +53,9 @@ import AVKit
             NSLayoutConstraint.activate([content.topAnchor.constraint(equalTo: card.topAnchor),content.bottomAnchor.constraint(equalTo: card.bottomAnchor),content.leadingAnchor.constraint(equalTo: card.leadingAnchor),content.trailingAnchor.constraint(equalTo: card.trailingAnchor)])
             card.addAction(UIAction { [weak self] _ in
                 guard let self, let coordinator else { return }
-                navigationController?.pushViewController(EffectController(effect: effect, state: state, coordinator: coordinator), animated: true)
+                let destination = EffectController(effect: effect, state: state, coordinator: coordinator)
+                destination.hidesBottomBarWhenPushed = true
+                navigationController?.pushViewController(destination, animated: true)
             }, for: .touchUpInside)
             cards.append(card)
         }

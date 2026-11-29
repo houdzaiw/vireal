@@ -6,8 +6,7 @@ options:
   createIntermediateGroups: true
 packages:
   Clerk:
-    url: https://github.com/clerk/clerk-ios.git
-    exactVersion: 1.7.3
+    path: Vendor/ClerkKit
 settings:
   base:
     SWIFT_VERSION: "6.0"

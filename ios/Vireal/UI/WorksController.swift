@@ -13,6 +13,7 @@ import UIKit
     required init?(coder: NSCoder) { fatalError("Programmatic UI") }
     override func viewDidLoad() {
         super.viewDidLoad(); title = "我的作品"
+        navigationController?.tabBarItem.title = "作品"
         let refresh = UIRefreshControl(); refresh.addTarget(self, action: #selector(reload), for: .valueChanged); scroll.refreshControl = refresh
         NotificationCenter.default.addObserver(self, selector: #selector(identityChanged), name: AppState.didChange, object: state)
         NotificationCenter.default.addObserver(self, selector: #selector(foreground), name: UIApplication.didBecomeActiveNotification, object: nil)

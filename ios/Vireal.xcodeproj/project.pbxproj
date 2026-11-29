@@ -73,6 +73,7 @@
 		9FB932F5715222F193718106 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B11C61DCD93BF9689C7405C5 /* Authentication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Authentication.swift; sourceTree = "<group>"; };
 		B4BB7D0955672CA75B330AA1 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
+		C0A74A5C944B47C3B95FBD3F /* Production.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Production.xcconfig; sourceTree = "<group>"; };
 		BCE392A27D2853F275C6F07B /* Configuration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Configuration.swift; sourceTree = "<group>"; };
 		C6341B00208F4860CA49EDDC /* LoginController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginController.swift; sourceTree = "<group>"; };
 		D7390AAFDB329A9044FD4042 /* HTTPTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPTests.swift; sourceTree = "<group>"; };
@@ -176,6 +177,7 @@
 			children = (
 				6C1F5E7D2A8E62DC4FF2C919 /* Debug.xcconfig */,
 				B4BB7D0955672CA75B330AA1 /* Release.xcconfig */,
+				C0A74A5C944B47C3B95FBD3F /* Production.xcconfig */,
 			);
 			path = Config;
 			sourceTree = "<group>";

@@ -17,12 +17,15 @@ import UIKit
         }
     }
     @objc private func render() {
-        clear(); add("VIREAL ✦", style: .largeTitle, color: Theme.accent)
+        clear()
         if let user = state.user {
             add(user.nickname ?? "灵感创作者", style: .title1); add(user.identity?.email ?? "已登录账户", color: Theme.muted)
             add("我的金币 · ✦ \(state.wallet?.balance.description ?? "—")", style: .title2)
             stack.addArrangedSubview(Theme.button("金币明细", primary: false, id: "account.wallet") { [weak self] in
-                guard let self else { return }; navigationController?.pushViewController(WalletController(state: state), animated: true)
+                guard let self else { return }
+                let destination = WalletController(state: state)
+                destination.hidesBottomBarWhenPushed = true
+                navigationController?.pushViewController(destination, animated: true)
             })
             stack.addArrangedSubview(Theme.button("修改昵称", primary: false, id: "account.rename") { [weak self] in self?.rename() })
             stack.addArrangedSubview(Theme.button("退出当前账户", primary: false, id: "account.logout") { [weak self] in self?.logout() })
@@ -37,6 +40,7 @@ import UIKit
             info.add("照片与生成", style: .title2); info.add("请仅使用你有权使用的照片。选择的照片先在本机处理，确认生成后会上传到服务端并交给配置的模型处理。照片和视频由服务器按其保留策略管理。")
             info.add("账户与金币", style: .title2); info.add("作品与金币属于登录账户。充值暂未开放；失败退款状态以服务端流水为准。")
             info.add("内测说明", style: .title2); info.add("当前是内部测试客户端。正式上线前需补齐适用的隐私政策、模型处理披露、注销与联系渠道。", color: Theme.muted)
+            info.hidesBottomBarWhenPushed = true
             self?.navigationController?.pushViewController(info, animated: true)
         })
         add("内测版本 · 充值暂未开放", style: .footnote, color: Theme.muted)
