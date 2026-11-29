@@ -292,7 +292,7 @@
 			mainGroup = F7AD1C1F3479E16803755E6D;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				4C7F1DC3CE4F46D91D8EF879 /* XCRemoteSwiftPackageReference "clerk-ios" */,
+				4C7F1DC3CE4F46D91D8EF879 /* XCLocalSwiftPackageReference "Vendor/ClerkKit" */,
 			);
 			preferredProjectObjectVersion = 54;
 			projectDirPath = "";
@@ -646,21 +646,17 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		4C7F1DC3CE4F46D91D8EF879 /* XCRemoteSwiftPackageReference "clerk-ios" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/clerk/clerk-ios.git";
-			requirement = {
-				kind = exactVersion;
-				version = 1.7.3;
-			};
+/* Begin XCLocalSwiftPackageReference section */
+		4C7F1DC3CE4F46D91D8EF879 /* XCLocalSwiftPackageReference "Vendor/ClerkKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Vendor/ClerkKit;
 		};
-/* End XCRemoteSwiftPackageReference section */
+/* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		3BFD614658B3371D3286F0C0 /* ClerkKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 4C7F1DC3CE4F46D91D8EF879 /* XCRemoteSwiftPackageReference "clerk-ios" */;
+			package = 4C7F1DC3CE4F46D91D8EF879 /* XCLocalSwiftPackageReference "Vendor/ClerkKit" */;
 			productName = ClerkKit;
 		};
 /* End XCSwiftPackageProductDependency section */
