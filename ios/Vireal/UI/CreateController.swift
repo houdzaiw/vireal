@@ -11,7 +11,9 @@ import UniformTypeIdentifiers
     private var uploads: [UploadedImage?]
     private var photoIndex = 0
     private var imageVersion = UUID()
-    private var consent = false
+    private var photoRightsConsent = false
+    private var aiProcessingConsent = false
+    private var permissionsGranted: Bool { photoRightsConsent && aiProcessingConsent }
     private var submitting = false
     private var refreshing = false
     private var photoWork: Task<Void, Never>?
@@ -50,7 +52,9 @@ import UniformTypeIdentifiers
             choose.isEnabled = !submitting; stack.addArrangedSubview(choose)
             if photos[index] != nil {
                 let remove = Theme.button("移除照片 \(index + 1)", primary: false) { [weak self] in
-                    guard let self, !submitting else { return }; imageVersion = UUID(); photos[index] = nil; uploads[index] = nil; render()
+                    guard let self, !submitting else { return }
+                    imageVersion = UUID(); photos[index] = nil; uploads[index] = nil
+                    photoRightsConsent = false; aiProcessingConsent = false; render()
                 }
                 remove.isEnabled = !submitting; stack.addArrangedSubview(remove)
             }
@@ -62,11 +66,13 @@ import UniformTypeIdentifiers
                 let image = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 200)).image { context in
                     Theme.accent.setFill(); context.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
                 }
-                photos = photos.map { _ in image.jpegData(compressionQuality: 0.8) }; render()
+                photos = photos.map { _ in image.jpegData(compressionQuality: 0.8) }
+                uploads = uploads.map { _ in nil }
+                photoRightsConsent = false; aiProcessingConsent = false; render()
             })
         }
         #endif
-        add("所选照片先在本机预览，确认生成后才上传。请只使用你有权使用的照片。", style: .footnote, color: Theme.muted)
+        add("所选照片先在本机处理和预览；确认生成后才上传。", style: .footnote, color: Theme.muted)
         add("视频时长", style: .headline)
         for choice in effect.variants {
             let button = Theme.button("\(choice.id == variant.id ? "✓ " : "")\(choice.durationSeconds) 秒 · ✦ \(choice.coinCost)", primary: choice.id == variant.id) { [weak self] in
@@ -74,17 +80,29 @@ import UniformTypeIdentifiers
             }
             button.isEnabled = !submitting; stack.addArrangedSubview(button)
         }
-        let consentRow = UIStackView(); consentRow.spacing = 12; consentRow.alignment = .center
-        let toggle = UISwitch(); toggle.isOn = consent; toggle.isEnabled = !submitting; toggle.accessibilityIdentifier = "photo.consent"
-        toggle.addAction(UIAction { [weak self, weak toggle] _ in self?.consent = toggle?.isOn == true; self?.render() }, for: .valueChanged)
-        consentRow.addArrangedSubview(toggle); consentRow.addArrangedSubview(Theme.label("我有权使用照片，并已获得照片中人物的同意。", style: .footnote)); stack.addArrangedSubview(consentRow)
+        let rightsRow = UIStackView(); rightsRow.spacing = 12; rightsRow.alignment = .center
+        let rightsToggle = UISwitch(); rightsToggle.isOn = photoRightsConsent; rightsToggle.isEnabled = !submitting; rightsToggle.accessibilityIdentifier = "photo.rightsConsent"
+        rightsToggle.addAction(UIAction { [weak self, weak rightsToggle] _ in
+            self?.photoRightsConsent = rightsToggle?.isOn == true; self?.render()
+        }, for: .valueChanged)
+        rightsRow.addArrangedSubview(rightsToggle)
+        rightsRow.addArrangedSubview(Theme.label("我有权使用照片，并已获得照片中人物的同意。", style: .footnote))
+        stack.addArrangedSubview(rightsRow)
+        let processingRow = UIStackView(); processingRow.spacing = 12; processingRow.alignment = .center
+        let processingToggle = UISwitch(); processingToggle.isOn = aiProcessingConsent; processingToggle.isEnabled = !submitting; processingToggle.accessibilityIdentifier = "photo.aiProcessingConsent"
+        processingToggle.addAction(UIAction { [weak self, weak processingToggle] _ in
+            self?.aiProcessingConsent = processingToggle?.isOn == true; self?.render()
+        }, for: .valueChanged)
+        processingRow.addArrangedSubview(processingToggle)
+        processingRow.addArrangedSubview(Theme.label("我同意为本次视频生成，将所选照片上传至 Vireal；照片可能交由第三方 AI 服务商 Replicate 及其模型提供方处理。", style: .footnote))
+        stack.addArrangedSubview(processingRow)
         let pending: PendingSubmission?
         do { pending = try state.pending() } catch { add(error.localizedDescription, color: .systemRed); return }
         if pending != nil { add("上一笔提交结果待确认，请先在作品中核对原任务。", color: .systemOrange) }
         let block = state.creationBlock(cost: variant.coinCost)
         if let block { add(block, style: .subheadline, color: .systemOrange) }
         let generate = Theme.button(submitting ? "正在提交，请稍候…" : "生成视频 · ✦ \(variant.coinCost)", id: "generation.submit") { [weak self] in self?.requestConfirmation() }
-        generate.isEnabled = !submitting && !refreshing && block == nil && pending == nil && consent && photos.allSatisfy { $0 != nil }
+        generate.isEnabled = !submitting && !refreshing && block == nil && pending == nil && permissionsGranted && photos.allSatisfy { $0 != nil }
         stack.addArrangedSubview(generate)
         stack.addArrangedSubview(Theme.button("刷新服务与金币", primary: false) { [weak self] in self?.refresh() })
         scroll.setContentOffset(offset, animated: false)
@@ -107,7 +125,8 @@ import UniformTypeIdentifiers
                     do {
                         let jpeg = try await PhotoProcessor.jpeg(from: data)
                         guard version == imageVersion, epoch == state.generation, owner == state.user?.id else { return }
-                        photos[index] = jpeg; uploads[index] = nil; render()
+                        photos[index] = jpeg; uploads[index] = nil
+                        photoRightsConsent = false; aiProcessingConsent = false; render()
                     } catch { showError(error, state: state) }
                 }
             }
@@ -118,7 +137,7 @@ import UniformTypeIdentifiers
         confirm(title: "确认生成视频", message: "\(effect.titleZh) · \(variant.durationSeconds) 秒\n将上传所选照片并消耗 \(variant.coinCost) 金币。") { [weak self] in self?.submit() }
     }
     private func submit() {
-        guard !submitting, consent, photos.allSatisfy({ $0 != nil }), owner == state.user?.id else { return }
+        guard !submitting, permissionsGranted, photos.allSatisfy({ $0 != nil }), owner == state.user?.id else { return }
         submitting = true; render(); busy(true)
         let epoch = state.generation
         work = Task { [weak self] in

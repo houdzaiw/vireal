@@ -30,6 +30,17 @@ struct AppConfiguration: Sendable {
     let publishableKey: String
     let tokenTemplate: String?
 
+    static func privacyPolicyURL(bundle: Bundle = .main) -> URL? {
+        let text = bundle.object(forInfoDictionaryKey: "VirealPrivacyPolicyURL") as? String ?? ""
+        return validPrivacyPolicyURL(text)
+    }
+    static func validPrivacyPolicyURL(_ text: String) -> URL? {
+        guard let url = URL(string: text), url.scheme == "https", url.host != nil,
+              url.user == nil, url.password == nil, url.fragment == nil,
+              url.port == nil, !text.contains("$"), !text.contains("example.") else { return nil }
+        return url
+    }
+
     static func load(bundle: Bundle = .main) throws -> Self {
         let originText = bundle.object(forInfoDictionaryKey: "VirealAPIOrigin") as? String ?? ""
         let key = bundle.object(forInfoDictionaryKey: "VirealClerkPublishableKey") as? String ?? ""

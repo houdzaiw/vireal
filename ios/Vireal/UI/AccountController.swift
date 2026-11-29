@@ -1,4 +1,5 @@
 import UIKit
+import SafariServices
 
 @MainActor final class AccountController: StackController {
     private let state: AppState
@@ -11,9 +12,13 @@ import UIKit
     }
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated); render()
-        guard state.user != nil else { return }
         work = Task { [weak self] in
-            guard let self else { return }; do { try await state.refreshAccount() } catch { showError(error, state: state) }
+            guard let self else { return }
+            let signedIn = state.user != nil
+            do {
+                if !signedIn { try await state.refreshPublicAvailability() }
+                else { try await state.refreshAccount() }
+            } catch { if signedIn { showError(error, state: state) } }
         }
     }
     @objc private func render() {
@@ -35,15 +40,41 @@ import UIKit
                 guard let self else { return }; coordinator?.login(from: self) { [weak self] in self?.render() }
             })
         }
-        stack.addArrangedSubview(Theme.button("使用与隐私说明", primary: false) { [weak self] in
-            let info = StackController(); info.title = "使用与隐私说明"; info.loadViewIfNeeded()
-            info.add("照片与生成", style: .title2); info.add("请仅使用你有权使用的照片。选择的照片先在本机处理，确认生成后会上传到服务端并交给配置的模型处理。照片和视频由服务器按其保留策略管理。")
-            info.add("账户与金币", style: .title2); info.add("作品与金币属于登录账户。充值暂未开放；失败退款状态以服务端流水为准。")
-            info.add("内测说明", style: .title2); info.add("当前是内部测试客户端。正式上线前需补齐适用的隐私政策、模型处理披露、注销与联系渠道。", color: Theme.muted)
+        stack.addArrangedSubview(Theme.button("隐私与支持", primary: false, id: "account.privacy") { [weak self] in
+            guard let self else { return }
+            let info = StackController(); info.title = "隐私与支持"; info.loadViewIfNeeded()
+            info.add("照片与视频", style: .title2)
+            info.add("你选择的照片先在本机处理。确认生成并明确同意后，照片会上传至 Vireal，并可能交由第三方 AI 服务商 Replicate 及其模型提供方处理。生成作品仅在登录账户中展示，可在作品页面删除记录。")
+            info.add("服务状态", style: .title2)
+            if let availability = state.availability {
+                info.add(availability.uploadsEnabled == true && availability.generationEnabled == true
+                         ? "照片上传与生成仍需通过账户、地区和额度校验。"
+                         : "当前服务尚未开放照片上传与视频生成。", color: Theme.muted)
+            } else { info.add("服务状态暂不可用，请稍后重试。", color: Theme.muted) }
+            if let url = AppConfiguration.privacyPolicyURL() {
+                info.stack.addArrangedSubview(Theme.button("查看正式隐私政策", primary: false, id: "account.privacyPolicy") { [weak info] in
+                    info?.present(SFSafariViewController(url: url), animated: true)
+                })
+            } else {
+                info.add("正式隐私政策尚未发布；以上仅为数据处理摘要。", style: .footnote, color: Theme.muted)
+            }
+            if let email = state.availability?.supportEmail, let url = Self.supportURL(email: email) {
+                info.add("联系支持：\(email)", style: .footnote, color: Theme.muted)
+                info.stack.addArrangedSubview(Theme.button("联系支持", primary: false, id: "account.support") {
+                    UIApplication.shared.open(url)
+                })
+            }
             info.hidesBottomBarWhenPushed = true
-            self?.navigationController?.pushViewController(info, animated: true)
+            navigationController?.pushViewController(info, animated: true)
         })
-        add("内测版本 · 充值暂未开放", style: .footnote, color: Theme.muted)
+        add("服务按账户与地区开放 · 充值暂未开放", style: .footnote, color: Theme.muted)
+    }
+    static func supportURL(email: String) -> URL? {
+        let parts = email.split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, parts[1].contains("."),
+              !email.contains(where: { $0.isWhitespace || "/?#<>".contains($0) }) else { return nil }
+        var components = URLComponents(); components.scheme = "mailto"; components.path = email
+        return components.url
     }
     private func rename() {
         let alert = UIAlertController(title: "修改昵称", message: nil, preferredStyle: .alert)
@@ -62,6 +93,7 @@ import UIKit
             work = Task { [weak self] in
                 guard let self else { return }
                 if let warning = await state.signOut() { showError(ClientError.backend(503, warning)) }
+                try? await state.refreshPublicAvailability()
             }
         }
     }

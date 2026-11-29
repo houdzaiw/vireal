@@ -3,4 +3,6 @@
 VIREAL_API_ORIGIN = https:/$()/api.usevireal.com
 VIREAL_CLERK_PUBLISHABLE_KEY = pk_live_Y2xlcmsudXNldmlyZWFsLmNvbSQ
 VIREAL_CLERK_TOKEN_TEMPLATE =
+// Set this only after the final public privacy policy is published.
+VIREAL_PRIVACY_POLICY_URL =
 // DEVELOPMENT_TEAM = YOUR_APPLE_TEAM

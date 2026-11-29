@@ -64,6 +64,38 @@ import UniformTypeIdentifiers
         let mode = try JSONCoding.decoder().decode(Availability.self, from: Data(json.utf8))
         XCTAssertFalse(mode.allowsCreation(session: nil))
     }
+    func testProductionAvailabilityWithoutNewFlagsDecodesClosed() throws {
+        let json = #"{"region_allowed":true,"country":"US","registration_enabled":false,"support_email":"help@example.org"}"#
+        let mode = try JSONCoding.decoder().decode(Availability.self, from: Data(json.utf8))
+        XCTAssertNil(mode.uploadsEnabled)
+        XCTAssertNil(mode.generationEnabled)
+        XCTAssertEqual(mode.supportEmail, "help@example.org")
+        XCTAssertFalse(mode.allowsCreation(session: nil))
+        let acceptance = #"{"region_allowed":true,"generation_acceptance_mode":true,"generation_acceptance_allowed":true,"country":"CN"}"#
+        XCTAssertFalse(try JSONCoding.decoder().decode(Availability.self, from: Data(acceptance.utf8)).allowsCreation(session: nil))
+    }
+    func testExplicitlyOpenAvailabilityStillAllowsEligibleAccount() throws {
+        let json = #"{"region_allowed":true,"uploads_enabled":true,"generation_enabled":true,"country":"US"}"#
+        let mode = try JSONCoding.decoder().decode(Availability.self, from: Data(json.utf8))
+        XCTAssertTrue(mode.allowsCreation(session: nil))
+    }
+    func testGuestCanLoadPublicSupportWithoutAUserSession() async throws {
+        let state = AppState(auth: FixtureAuthentication(), api: FixtureAPI(),
+                             submissions: try SubmissionStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+        try await state.refreshPublicAvailability()
+        XCTAssertNil(state.user)
+        XCTAssertEqual(state.availability?.supportEmail, "help@example.test")
+    }
+    func testPolicyAndSupportLinksRejectMissingOrUnsafeValues() {
+        XCTAssertNil(AppConfiguration.validPrivacyPolicyURL(""))
+        XCTAssertNil(AppConfiguration.validPrivacyPolicyURL("http://usevireal.com/privacy"))
+        XCTAssertNil(AppConfiguration.validPrivacyPolicyURL("https://example.com/privacy"))
+        XCTAssertEqual(AppConfiguration.validPrivacyPolicyURL("https://usevireal.com/privacy")?.absoluteString,
+                       "https://usevireal.com/privacy")
+        XCTAssertNil(AccountController.supportURL(email: "bad@example.com?subject=token"))
+        XCTAssertEqual(AccountController.supportURL(email: "help@usevireal.com")?.absoluteString,
+                       "mailto:help@usevireal.com")
+    }
     func testConfigurationRequiresMatchingHTTPSOriginAndPublicKey() {
         let key = "pk_test_" + Data("clerk.example.test$".utf8).base64EncodedString()
         XCTAssertNoThrow(try AppConfiguration.validate(originText: "https://api.example.test", key: key))

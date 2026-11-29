@@ -18,8 +18,16 @@ import XCTest
         tap(app.buttons["login.continue"], app: app)
         let photo = app.buttons["photo.fixture"]
         XCTAssertTrue(photo.waitForExistence(timeout: 8)); tap(photo, app: app)
-        tap(app.switches["photo.consent"], app: app)
         let submit = app.buttons["generation.submit"]
+        XCTAssertFalse(submit.isEnabled)
+        tap(app.switches["photo.rightsConsent"], app: app)
+        XCTAssertFalse(submit.isEnabled)
+        tap(app.switches["photo.aiProcessingConsent"], app: app)
+        XCTAssertTrue(submit.isEnabled)
+        tap(photo, app: app)
+        XCTAssertFalse(submit.isEnabled)
+        tap(app.switches["photo.rightsConsent"], app: app)
+        tap(app.switches["photo.aiProcessingConsent"], app: app)
         XCTAssertTrue(submit.isEnabled); tap(submit, app: app)
         app.alerts.buttons["确认"].tap()
         XCTAssertTrue(app.buttons["task.play"].waitForExistence(timeout: 12))

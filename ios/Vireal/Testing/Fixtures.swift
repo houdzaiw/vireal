@@ -25,7 +25,7 @@ import Foundation
     private func currentUser() -> AppUser { .init(id: Self.owner, nickname: nickname, identity: .init(email: "test@vireal.example", emailVerified: true)) }
     func catalog() async throws -> Catalog { .init(categories: [.init(id: "dance", slug: "dance", nameZh: "舞蹈", effects: [effect])]) }
     func availability() async throws -> Availability {
-        .init(regionAllowed: true, uploadsEnabled: true, generationEnabled: true, pilotMode: false, pilotAccessAllowed: true, controlledAccountSetupMode: false, paymentOnlyAcceptanceMode: false, generationAcceptanceMode: false, generationAcceptanceAllowed: nil, generationAcceptanceTaskId: nil, internalSignInEnabled: false, country: "US")
+        .init(regionAllowed: true, uploadsEnabled: true, generationEnabled: true, pilotMode: false, pilotAccessAllowed: true, controlledAccountSetupMode: false, paymentOnlyAcceptanceMode: false, generationAcceptanceMode: false, generationAcceptanceAllowed: nil, generationAcceptanceTaskId: nil, internalSignInEnabled: false, country: "US", supportEmail: "help@example.test")
     }
     func initializeSession() async throws -> AppSession { .init(appUser: currentUser(), isNewUser: false, internalGenerationAllowed: false, generationAcceptanceReadAllowed: false) }
     func wallet() async throws -> Wallet { .init(balance: credits, dailyRemaining: 5, concurrentRemaining: 1, globalRealRemaining: 30, resetsAt: Date().addingTimeInterval(86400), paymentHold: false, ledger: []) }

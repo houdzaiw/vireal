@@ -52,8 +52,8 @@ struct LedgerEntry: Decodable, Sendable {
 }
 struct Availability: Decodable, Sendable {
     let regionAllowed: Bool
-    let uploadsEnabled: Bool
-    let generationEnabled: Bool
+    let uploadsEnabled: Bool?
+    let generationEnabled: Bool?
     let pilotMode: Bool?
     let pilotAccessAllowed: Bool?
     let controlledAccountSetupMode: Bool?
@@ -63,15 +63,18 @@ struct Availability: Decodable, Sendable {
     let generationAcceptanceTaskId: String?
     let internalSignInEnabled: Bool?
     let country: String?
+    let supportEmail: String?
 
     func allowsCreation(session: AppSession?) -> Bool {
+        // Older production responses omit these flags. Missing is closed, never permission.
+        guard uploadsEnabled == true, generationEnabled == true else { return false }
         guard controlledAccountSetupMode != true, paymentOnlyAcceptanceMode != true else { return false }
         guard pilotMode != true || pilotAccessAllowed == true else { return false }
         if generationAcceptanceMode == true {
             return generationAcceptanceAllowed == true && generationAcceptanceTaskId == nil
         }
         if session?.internalGenerationAllowed == true && country == "CN" && internalSignInEnabled == true { return true }
-        return regionAllowed && uploadsEnabled && generationEnabled
+        return regionAllowed
     }
 }
 struct UploadedImage: Codable, Sendable { let id: String; let expiresAt: Date }

@@ -69,6 +69,13 @@ import Foundation
         guard generation == epoch else { throw ClientError.sessionChanged }
         wallet = newWallet; availability = newStatus; notify()
     }
+    func refreshPublicAvailability() async throws {
+        guard user == nil else { return }
+        let epoch = generation
+        let status = try await api.availability()
+        guard generation == epoch, user == nil else { return }
+        availability = status; notify()
+    }
     func creationBlock(cost: Int) -> String? {
         guard user != nil else { return "请先登录。" }
         guard let wallet, let availability else { return "正在确认金币和服务状态，请稍后重试。" }

@@ -14,7 +14,7 @@ import XCTest
         let catalog = try await api.catalog()
         let availability = try await api.availability()
         XCTAssertFalse(catalog.categories.isEmpty)
-        XCTAssertFalse(availability.generationEnabled, "This bootstrap must not open generation")
+        XCTAssertNotEqual(availability.generationEnabled, true, "This bootstrap must not open generation")
         // No sign-in OTP, upload, paid generation or business registration is triggered.
     }
 }
