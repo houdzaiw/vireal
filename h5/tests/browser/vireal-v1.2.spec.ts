@@ -68,7 +68,7 @@ async function mockPublicApi(page: Page) {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(catalog) })
   })
   await page.route("https://api.example.com/api/v1/app/paypal/config", async (route) => {
-    await route.fulfill({ json: { region_allowed: true, registration_enabled: false, recharge_enabled: false, products: [], global_real_limit: 30, global_real_remaining: 30, support_email: "li522903183@gmail.com" } })
+    await route.fulfill({ json: { region_allowed: true, registration_enabled: false, recharge_enabled: false, uploads_enabled: true, generation_enabled: true, products: [], global_real_limit: 30, global_real_remaining: 30, support_email: "li522903183@gmail.com" } })
   })
   await page.route(/https:\/\/(?!api\.example\.com).*/, async (route) => route.abort())
 }
@@ -100,6 +100,7 @@ async function mockSignedInApi(page: Page) {
 
 const paymentConfig = {
   region_allowed: true, registration_enabled: true, recharge_enabled: true,
+  uploads_enabled: true, generation_enabled: true,
   client_id: "qa-sandbox-public", environment: "sandbox", global_real_limit: 30,
   global_real_remaining: 30, resets_at: "2026-10-09T00:00:00Z",
   support_email: "li522903183@gmail.com",
@@ -113,6 +114,7 @@ const paymentConfig = {
 const generationAcceptanceConfig = () => ({
   ...paymentConfig, country: "CN", region_allowed: false,
   registration_enabled: false, recharge_enabled: false,
+  uploads_enabled: false, generation_enabled: false,
   generation_acceptance_mode: true, generation_acceptance_sign_in_enabled: true,
   generation_acceptance_read_allowed: true, generation_acceptance_allowed: true,
   generation_acceptance_task_id: null,
@@ -127,6 +129,29 @@ async function mockGenerationAcceptance(page: Page, overrides = {}) {
   await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: { ...generationAcceptanceConfig(), ...overrides } }))
   await page.route("https://api.example.com/api/v1/app/wallet", route => route.fulfill({ json: { balance: 100, daily_remaining: 5, concurrent_remaining: 1, ledger: [] } }))
 }
+
+test("closed creative studio previews all themes without uploads or purchases", async ({ page }) => {
+  await mockPublicApi(page)
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: false, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: false, generation_enabled: false, products: [],
+  } }))
+  const mutations: string[] = []
+  page.on("request", request => { if (!["GET", "HEAD"].includes(request.method())) mutations.push(request.url()) })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/#home")
+  for (const [theme, label] of [["character", "原创角色"], ["pet", "宠物趣事"], ["object", "物品脑洞"]]) {
+    await page.locator(`[data-concept="${theme}"]`).click()
+    await expect(page.getByRole("heading", { name: label })).toBeVisible()
+    await expect(page.getByText("界面动效示意 · 非 AI 生成结果")).toBeVisible()
+    await expect(page.locator("input[type=file], [data-generate], paypal-button")).toHaveCount(0)
+    await page.locator("[data-concept-action]").last().click()
+    await expect(page.locator(".concept-stage.motion-hop")).toBeVisible()
+    await page.locator(".concept-back").click()
+  }
+  expect(mutations).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
 
 test("generation acceptance only shows dance 5 seconds, without payment or automatic submission", async ({ page }) => {
   await mockGenerationAcceptance(page)
@@ -330,6 +355,7 @@ function cnSetupConfig(overrides = {}) {
   return {
     ...paymentConfig, country: "CN", region_allowed: false,
     registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: false, generation_enabled: false,
     controlled_registration_enabled: true, controlled_account_setup_mode: true,
     controlled_account_setup_enabled: true,
     controlled_account_setup_expires_at: new Date(Date.now() + 60_000).toISOString(),
@@ -432,6 +458,7 @@ function paymentOnlyConfig(overrides = {}) {
   return {
     ...paymentConfig, environment: "live", country: "CN", region_allowed: false,
     registration_enabled: false, controlled_registration_enabled: false,
+    uploads_enabled: false, generation_enabled: false,
     payment_only_acceptance_mode: true, payment_only_sign_in_enabled: true,
     payment_only_acceptance_allowed: true, payment_only_order_created: false,
     payment_only_expires_at: "2099-01-01T01:00:00Z", ...overrides,
@@ -1426,6 +1453,7 @@ test("owned result download sends authentication and saves MP4 without a public 
   })
   await page.goto("/#generation?id=qa-delivery-task")
   await expect(page.getByText(/作品保留至/)).toBeVisible()
+  await expect(page.locator(".ai-video-badge")).toHaveText("AI生成")
   const saved = page.waitForEvent("download")
   await page.getByRole("button", { name: "下载 MP4" }).click()
   expect((await saved).suggestedFilename()).toBe("vireal-qa-delivery-task.mp4")
@@ -1638,6 +1666,7 @@ test(`${entry}: signed-out Clerk notifications preserve the in-progress login fo
 }
 
 test("public browsing starts while the Clerk bundle is still downloading", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "language", { value: "en-US" }))
   await mockPublicApi(page)
   let releaseAuth!: () => void
   const authDownload = new Promise<void>(resolve => { releaseAuth = resolve })
@@ -1665,7 +1694,7 @@ test("public browsing starts while the Clerk bundle is still downloading", async
     expect(authDelivered).toBe(false)
     expect(authRequests).toBe(0)
     await page.getByRole("button", { name: "账户", exact: true }).click()
-    await expect(page.locator("#clerkStatus")).toContainText("正在载入")
+    await expect(page.locator("#clerkStatus")).toHaveText("Loading secure sign-in…")
     releaseAuth()
     await expect(page.getByRole("textbox", { name: "Slow-bundle QA email" })).toBeVisible()
     expect(authRequests).toBe(0)
@@ -1691,6 +1720,7 @@ test("an unavailable Clerk bundle keeps public browsing usable without a busines
 })
 
 test("login mounts when Clerk becomes ready after the H5 shell", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "language", { value: "en-US" }))
   await mockPublicApi(page)
   await page.route("**/assets/vireal-auth.js", async (route) => {
     await route.fulfill({
@@ -1706,10 +1736,10 @@ test("login mounts when Clerk becomes ready after the H5 shell", async ({ page }
     })
   })
   await page.goto("/#login")
-  await expect(page.locator("#clerkStatus")).toContainText("正在载入")
+  await expect(page.locator("#clerkStatus")).toHaveText("Loading secure sign-in…")
   await page.evaluate(() => window.dispatchEvent(new Event("qa-clerk-load")))
   await expect(page.getByRole("textbox", { name: "Late QA email" })).toBeVisible()
-  await expect(page.locator("#clerkStatus")).toContainText("Secure email verification")
+  await expect(page.locator("#clerkStatus")).toHaveText("Secure email verification")
 })
 
 for (const returnToAccount of [false, true]) {

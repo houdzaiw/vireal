@@ -191,7 +191,7 @@ def read_media_asset(*, session: SessionDep, asset_id: uuid.UUID) -> RedirectRes
     # An opaque asset ID is not publication authorization. Only sign media that
     # is still attached to an effect available through the current public catalog.
     statement = (
-        select(AppEffect.id)
+        select(AppEffect.slug)
         .join(
             AppEffectCategory, col(AppEffect.category_id) == col(AppEffectCategory.id)
         )
@@ -213,7 +213,7 @@ def read_media_asset(*, session: SessionDep, asset_id: uuid.UUID) -> RedirectRes
         statement = statement.where(
             col(AppEffect.slug).in_(settings.APP_LAUNCH_EFFECT_SLUGS)
         )
-    if session.exec(statement.limit(1)).first() is None:
+    if not any(launch_effect_allowed(slug) for slug in session.exec(statement).all()):
         raise HTTPException(status_code=404, detail="Media asset not found")
     try:
         url = get_image_storage().create_object_read_url(

@@ -11,6 +11,8 @@ from pathlib import Path
 
 import httpx
 from sqlalchemy import and_, or_
+from sqlalchemy.exc import DisconnectionError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as DatabaseTimeoutError
 from sqlmodel import Session, col, select
 
 from app.core.config import settings
@@ -23,8 +25,14 @@ from app.services.video_task_reconciliation import lock_task, reconcile_video_ta
 logger = logging.getLogger(__name__)
 WORKER_LOCK_TIMEOUT = timedelta(minutes=10)
 DOWNLOAD_TIMEOUT = httpx.Timeout(120.0, connect=15.0)
+DATABASE_RETRY_INITIAL_SECONDS = 1.0
+DATABASE_RETRY_MAX_SECONDS = 60.0
 LocalDemoRenderer = Callable[[Path, Path, int], None]
 ProviderVideoNormalizer = Callable[[Path, Path, int], None]
+GeneratedVideoLabeler = Callable[[Path, Path, uuid.UUID, int], None]
+AI_LABEL_IMAGE = (
+    Path(__file__).resolve().parents[1] / "assets" / "ai_generated_label.png"
+)
 
 
 class VideoOutputError(RuntimeError):
@@ -215,6 +223,102 @@ def normalize_provider_video(source: Path, output: Path, duration: int) -> None:
     _validate_local_video(output)
 
 
+def _aigc_metadata(task_id: uuid.UUID) -> str:
+    """GB 45438-2025 Annex E fields for a Vireal-created video."""
+    return json.dumps(
+        {
+            "AIGC": {
+                "Label": "1",
+                "ContentProducer": "Vireal",
+                "ProduceID": str(task_id),
+                "ReservedCode1": "",
+                "ContentPropagator": "Vireal",
+                "PropagateID": str(task_id),
+                "ReservedCode2": "",
+            }
+        },
+        ensure_ascii=True,
+        separators=(",", ":"),
+    )
+
+
+def label_generated_video(
+    source: Path, output: Path, task_id: uuid.UUID, duration: int
+) -> None:
+    """Burn a visible opening label and preserve a traceable MP4 metadata tag."""
+    if not AI_LABEL_IMAGE.is_file():
+        raise VideoProcessingUnavailable("AI video label asset is unavailable")
+    metadata = _aigc_metadata(task_id)
+    _run_ffmpeg(
+        [
+            settings.LOCAL_DEMO_FFMPEG_PATH,
+            "-y",
+            "-i",
+            str(source),
+            "-loop",
+            "1",
+            "-i",
+            str(AI_LABEL_IMAGE),
+            "-filter_complex",
+            "[0:v]scale=720:1280:force_original_aspect_ratio=increase,"
+            "crop=720:1280,fps=25,format=yuv420p[base];"
+            "[base][1:v]overlay=x=W-w-20:y=20:enable='lt(t,3)':"
+            "format=auto,format=yuv420p[v]",
+            "-map",
+            "[v]",
+            "-map",
+            "0:a?",
+            "-t",
+            str(duration),
+            "-c:v",
+            "libx264",
+            "-crf",
+            "20",
+            "-preset",
+            "veryfast",
+            "-c:a",
+            "aac",
+            "-metadata",
+            f"AIGC={metadata}",
+            "-movflags",
+            "+faststart+use_metadata_tags",
+            str(output),
+        ],
+        operation="labeling a generated video",
+    )
+    _validate_local_video(output)
+    try:
+        probe = subprocess.run(
+            [
+                str(Path(settings.LOCAL_DEMO_FFMPEG_PATH).with_name("ffprobe")),
+                "-v",
+                "error",
+                "-show_entries",
+                "format_tags=AIGC",
+                "-of",
+                "json",
+                str(output),
+            ],
+            check=True,
+            capture_output=True,
+            timeout=settings.LOCAL_DEMO_TIMEOUT_SECONDS,
+        )
+        observed = (
+            json.loads(probe.stdout).get("format", {}).get("tags", {}).get("AIGC")
+        )
+    except (
+        OSError,
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+        ValueError,
+    ) as exc:
+        raise VideoProcessingUnavailable(
+            "AI video metadata could not be verified"
+        ) from exc
+    if observed != metadata:
+        raise VideoProcessingUnavailable("AI video metadata was not preserved")
+
+
 def _record_worker_failure(
     session: Session, task: AppVideoTask, exc: Exception
 ) -> None:
@@ -251,6 +355,7 @@ def process_next_video_task(
     http_client: httpx.Client | None = None,
     local_demo_renderer: LocalDemoRenderer = render_local_demo,
     provider_video_normalizer: ProviderVideoNormalizer = normalize_provider_video,
+    generated_video_labeler: GeneratedVideoLabeler = label_generated_video,
 ) -> bool:
     with Session(engine) as session:
         task_id = _claim_video_task(session)
@@ -293,7 +398,10 @@ def process_next_video_task(
                         raise VideoOutputError(
                             "Local demo source upload is unavailable"
                         )
-                    source_image = media_storage.read_app_image(upload.url)
+                    from app.services.resource_limits import delivery_reads
+
+                    with delivery_reads():
+                        source_image = media_storage.read_app_image(upload.url)
                     suffix = (
                         ".png" if source_image.content_type == "image/png" else ".jpg"
                     )
@@ -312,7 +420,6 @@ def process_next_video_task(
                     temp_paths.append(output_path)
                     local_demo_renderer(source_path, output_path, task.duration)
                     _validate_local_video(output_path)
-                    content_type = "video/mp4"
                     video_path = output_path
                 else:
                     if not task.provider_output_url:
@@ -323,7 +430,7 @@ def process_next_video_task(
                     ) as downloaded_file:
                         downloaded_path = Path(downloaded_file.name)
                     temp_paths.append(downloaded_path)
-                    content_type = _download_video(
+                    _download_video(
                         url=task.provider_output_url,
                         target=downloaded_path,
                         http_client=client,
@@ -345,12 +452,20 @@ def process_next_video_task(
                         )
                         _validate_local_video(normalized_path)
                         video_path = normalized_path
-                        content_type = "video/mp4"
+                with tempfile.NamedTemporaryFile(
+                    suffix=".mp4", delete=False
+                ) as labeled_file:
+                    labeled_path = Path(labeled_file.name)
+                temp_paths.append(labeled_path)
+                generated_video_labeler(
+                    video_path, labeled_path, task.id, task.duration
+                )
+                _validate_local_video(labeled_path)
                 stored = media_storage.store_video_file(
                     app_user_id=task.app_user_id,
                     task_id=task.id,
-                    file_path=video_path,
-                    content_type=content_type,
+                    file_path=labeled_path,
+                    content_type="video/mp4",
                 )
             except (
                 httpx.HTTPError,
@@ -461,11 +576,33 @@ def _reconciliation_loop(
         stop.wait(max(0.1, interval - (time.monotonic() - started)))
 
 
-def run_worker() -> None:
+def _retryable_database_error(
+    exc: DisconnectionError | InterfaceError | OperationalError | DatabaseTimeoutError,
+) -> bool:
+    if isinstance(exc, (InterfaceError, OperationalError)):
+        sqlstate = getattr(exc.orig, "sqlstate", None)
+        # Connection setup failures may have no server SQLSTATE. Never inspect
+        # or log their text: it can contain a DSN, query parameters or secrets.
+        return sqlstate is None or (
+            isinstance(sqlstate, str)
+            and (
+                sqlstate.startswith(("08", "53"))
+                or sqlstate
+                in {"40001", "40P01", "55P03", "57014", "57P01", "57P02", "57P03"}
+            )
+        )
+    return True
+
+
+def run_worker(*, stop: threading.Event | None = None) -> None:
+    from app.services.operational_alerts import operational_tick, record_worker_progress
     from app.services.paypal_orders import reconcile_paypal_orders
 
+    if stop is None:
+        stop = threading.Event()
+    if stop.is_set():
+        return
     logger.info("Video task worker started")
-    stop = threading.Event()
     # Scheduling is independent of slow R2/FFmpeg work, not merely a future
     # dispatched after that work has finished. No new service/process is needed.
     for callback, interval, label in (
@@ -475,6 +612,7 @@ def run_worker() -> None:
             "Payment",
         ),
         (reconcile_video_tasks, 60.0, "Video"),
+        (operational_tick, 20.0, "Operations"),
     ):
         threading.Thread(
             target=_reconciliation_loop,
@@ -483,15 +621,49 @@ def run_worker() -> None:
             daemon=True,
         ).start()
     next_cleanup_at = 0.0
+    retry_seconds = DATABASE_RETRY_INITIAL_SECONDS
+    database_unavailable = False
     try:
-        while True:
-            processed = process_next_video_task()
-            monotonic_now = time.monotonic()
-            if monotonic_now >= next_cleanup_at:
-                cleanup_expired_media()
-                next_cleanup_at = (
-                    monotonic_now + settings.VIDEO_CLEANUP_INTERVAL_SECONDS
+        while not stop.is_set():
+            phase = "poll"
+            try:
+                processed = process_next_video_task()
+                if stop.is_set():
+                    break
+                monotonic_now = time.monotonic()
+                if monotonic_now >= next_cleanup_at:
+                    phase = "cleanup"
+                    cleanup_expired_media()
+                    next_cleanup_at = (
+                        monotonic_now + settings.VIDEO_CLEANUP_INTERVAL_SECONDS
+                    )
+                if stop.is_set():
+                    break
+                phase = "progress"
+                # Only a successful poll/cleanup pass may refresh the heartbeat.
+                record_worker_progress()
+            except (
+                DisconnectionError,
+                InterfaceError,
+                OperationalError,
+                DatabaseTimeoutError,
+            ) as exc:
+                if not _retryable_database_error(exc):
+                    raise
+                # Session contexts have unwound before waiting. Do not mark a
+                # task failed, refund it, or re-submit a provider request here.
+                logger.warning(
+                    "Worker database unavailable; waiting before retry",
+                    extra={"worker_phase": phase, "retry_seconds": retry_seconds},
                 )
+                database_unavailable = True
+                stop.wait(retry_seconds)
+                retry_seconds = min(retry_seconds * 2, DATABASE_RETRY_MAX_SECONDS)
+                continue
+            if database_unavailable:
+                logger.info("Worker database access recovered")
+                database_unavailable = False
+            retry_seconds = DATABASE_RETRY_INITIAL_SECONDS
             if not processed:
                 stop.wait(settings.VIDEO_WORKER_POLL_SECONDS)
     finally:

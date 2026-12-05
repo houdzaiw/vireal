@@ -143,6 +143,10 @@ def payment_only_order_created(session: Session, user: AppUser) -> bool:
 
 
 def launch_effect_allowed(slug: str) -> bool:
+    # Retired real-person intimacy effects must stay unavailable even if an
+    # older deployment still has them in APP_LAUNCH_EFFECT_SLUGS.
+    if slug.startswith(("kiss-", "romance-")):
+        return False
     return (
         settings.ENVIRONMENT != "production" or slug in settings.APP_LAUNCH_EFFECT_SLUGS
     )
@@ -248,7 +252,16 @@ def acceptance_request_allowed(request: Request) -> bool:
     return acceptance_subject_allowed(subject=claims.subject, issuer=claims.issuer)
 
 
-def require_new_commerce_user(request: Request) -> None:
+def require_new_commerce_user(
+    request: Request,
+    *,
+    session: Session | None = None,
+    user: AppUser | None = None,
+    verify_profile: bool = False,
+) -> None:
+    from app.services.pilot_access import require_pilot_commerce
+
+    require_pilot_commerce(request, session, user, verify_profile=verify_profile)
     # The raw mode stays a commerce kill switch even after its window expires.
     if settings.APP_GENERATION_ACCEPTANCE_ENABLED:
         raise HTTPException(
