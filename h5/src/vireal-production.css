@@ -35,3 +35,16 @@ button.status-chip { border:0;cursor:pointer; }
 .status-symbol { display:grid;width:54px;height:54px;margin:auto;place-items:center;border:1px solid currentColor;border-radius:50%;font-size:24px; }
 .status-symbol.failed { color:var(--danger);border-color:rgba(255,159,159,.35); }
 .screen-page > h1:not(.screen-title) { margin:24px 0 0;font-size:28px;letter-spacing:-.035em; }
+.creative-intro { margin: 22px 0 20px; padding: 24px 22px 26px; border: 1px solid rgba(174, 198, 255, .24); border-radius: 24px; background: radial-gradient(circle at 85% 10%, rgba(176, 122, 255, .24), transparent 45%), linear-gradient(135deg, #202143, #111a2a 65%, #142a2b); }
+.creative-kicker { color: #bec8ff; font-size: 10px; font-weight: 700; letter-spacing: .2em; }
+.creative-intro h1 { margin: 16px 0 10px; color: #fff; font-size: clamp(29px, 8vw, 40px); line-height: 1.15; letter-spacing: -.04em; }
+.creative-intro h1 span { color: #b7a8ff; }
+.creative-intro p { margin: 0; color: #c6ccd8; font-size: 12px; line-height: 1.7; }
+.concept-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 26px; }
+.concept-card { min-width: 0; padding: 14px 11px; border: 1px solid rgba(255,255,255,.1); border-radius: 16px; background: rgba(255,255,255,.045); }
+.concept-number { color: #b7a8ff; font-size: 11px; font-weight: 700; }
+.concept-status { float: right; color: #9cabb9; font-size: 9px; }
+.concept-card strong { display: block; margin-top: 18px; color: #fff; font-size: 12px; }
+.concept-card p { margin: 7px 0 0; color: #a8b6c0; font-size: 10px; line-height: 1.5; }
+.home-page .section-head h2 { margin: 8px 0 0; color: #fff; font-size: 21px; }
+@media (max-width: 370px) { .concept-grid { grid-template-columns: 1fr; } .concept-card strong { margin-top: 6px; } }

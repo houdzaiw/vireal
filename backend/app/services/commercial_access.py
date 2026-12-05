@@ -143,6 +143,10 @@ def payment_only_order_created(session: Session, user: AppUser) -> bool:
 
 
 def launch_effect_allowed(slug: str) -> bool:
+    # Retired real-person intimacy effects must stay unavailable even if an
+    # older deployment still has them in APP_LAUNCH_EFFECT_SLUGS.
+    if slug.startswith(("kiss-", "romance-")):
+        return False
     return (
         settings.ENVIRONMENT != "production" or slug in settings.APP_LAUNCH_EFFECT_SLUGS
     )

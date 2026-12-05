@@ -18,15 +18,28 @@ import AVKit
         work = Task { [weak self] in
             guard let self else { return }
             defer { busy(false); scroll.refreshControl?.endRefreshing() }
-            do { catalog = try await state.api.catalog(); try Task.checkCancellation(); render() }
+            do {
+                catalog = try await state.api.catalog(); try Task.checkCancellation()
+                if selected != "all" && !(catalog?.categories.contains(where: { $0.slug == selected }) ?? false) { selected = "all" }
+                render()
+            }
             catch { clear(); add("灵感暂时无法载入", style: .title2); add(error.localizedDescription, color: Theme.muted); stack.addArrangedSubview(Theme.button("重试") { [weak self] in self?.load() }) }
         }
     }
     private func render() {
-        clear(); add("找到你的下一种可能性。", style: .title2)
+        clear()
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") { add("本地界面测试 · 非真实服务", style: .caption1, color: Theme.accent) }
         #endif
+        let creativePanel = UIStackView()
+        creativePanel.axis = .vertical; creativePanel.spacing = 8; creativePanel.isLayoutMarginsRelativeArrangement = true
+        creativePanel.directionalLayoutMargins = .init(top: 20, leading: 18, bottom: 20, trailing: 18)
+        creativePanel.backgroundColor = Theme.panel; creativePanel.layer.cornerRadius = 18
+        creativePanel.addArrangedSubview(Theme.label("VIREAL / CREATIVE STUDIO", style: .caption1, color: Theme.accent))
+        creativePanel.addArrangedSubview(Theme.label("让好玩的想法动起来", style: .title1))
+        creativePanel.addArrangedSubview(Theme.label("原创角色 · 宠物趣事 · 物品脑洞", style: .subheadline, color: Theme.muted))
+        creativePanel.addArrangedSubview(Theme.label("新主题正在设计和审核中，暂未开放生成。", style: .footnote, color: Theme.muted))
+        stack.addArrangedSubview(creativePanel)
         let categories = catalog?.categories ?? []
         let bar = UIScrollView(); bar.showsHorizontalScrollIndicator = false
         let row = UIStackView(); row.axis = .horizontal; row.spacing = 8
@@ -35,9 +48,10 @@ import AVKit
         for (id, title) in [("all", "精选")] + categories.map({ ($0.slug, $0.nameZh) }) {
             row.addArrangedSubview(Theme.button(title, primary: selected == id) { [weak self] in self?.selected = id; self?.render() })
         }
+        add("当前可浏览效果", style: .title2)
         stack.addArrangedSubview(bar)
         let effects = categories.filter { selected == "all" || $0.slug == selected }.flatMap(\.effects)
-        if effects.isEmpty { add("该分类暂无可用效果，试试其他分类。", color: Theme.muted) }
+        if effects.isEmpty { add("该分类暂无可用效果。新主题完成测试和审核后会在这里展示。", color: Theme.muted) }
         var cards: [UIView] = []
         for (index, effect) in effects.enumerated() {
             let card = UIControl(); card.accessibilityIdentifier = "effect.\(effect.slug)"

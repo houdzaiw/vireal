@@ -141,7 +141,7 @@ class Settings(BaseSettings):
     APP_GENERATION_ACCEPTANCE_USER_ID: uuid.UUID | None = None
     APP_GENERATION_ACCEPTANCE_EXPIRES_AT: AwareDatetime | None = None
     # Only these catalogue slugs can be browsed/submitted in production.
-    APP_LAUNCH_EFFECT_SLUGS: list[str] = ["dance-1", "romance-1"]
+    APP_LAUNCH_EFFECT_SLUGS: list[str] = ["dance-1"]
     # Emergency pause affects new submissions, not provider queries/callbacks.
     APP_VIDEO_SUBMISSIONS_ENABLED: bool = True
     APP_COMMERCE_TERMS_APPROVED: bool = False

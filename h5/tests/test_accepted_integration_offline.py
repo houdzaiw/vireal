@@ -11,6 +11,10 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "b017fccf2373b40508aec9bcafa4cac5adfd5830"
 INTEGRATED_BASE = "9e30a0fc98202a9cc0e3e967e089fa02adb68df9"
+# The fixed branch received an independently reviewed native Clerk update.
+# Compare the later product work to that exact commit so its vendor files do
+# not become a blanket exception for future changes.
+PRODUCT_BASE = "6ec40f8"
 
 
 def accepted(path, ref=BASE):
@@ -117,6 +121,10 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
 
         class UndoPilot(ast.NodeTransformer):
             def visit_AnnAssign(self, node):
+                if isinstance(node.target, ast.Name) and node.target.id == "APP_LAUNCH_EFFECT_SLUGS":
+                    checker.assertEqual(ast.literal_eval(node.value), ["dance-1"])
+                    node.value = ast.parse('["dance-1", "romance-1"]', mode="eval").body
+                    return node
                 if isinstance(node.target, ast.Name) and node.target.id in pool_fields:
                     checker.assertEqual(
                         ast.dump(node),
@@ -343,7 +351,7 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
     def test_no_other_accepted_tracked_paths_changed(self):
         changed = set(
             subprocess.check_output(
-                ["git", "diff", "--name-only", BASE], cwd=ROOT, text=True
+                ["git", "diff", "--name-only", PRODUCT_BASE], cwd=ROOT, text=True
             ).splitlines()
         )
         self.assertLessEqual(
@@ -488,6 +496,14 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "edge/operations-monitor/monitor.mjs",
                 "edge/operations-monitor/monitor.test.mjs",
                 "backend/app/api/routes/app_paypal.py",
+                # Reviewed creative reposition: retired intimacy effects stay
+                # inaccessible, while new themes remain visibly in design.
+                "backend/app/api/routes/app_catalog.py",
+                "backend/app/alembic/versions/4d3e2f1a0b9c_retire_intimacy_effects.py",
+                "backend/tests/api/routes/test_live_acceptance_access.py",
+                "docs/creative-reposition-20261205.md",
+                "h5/src/vireal-production.css",
+                "h5/src/vireal-v1.2.html",
                 "backend/app/api/routes/app_auth.py",
                 "backend/app/services/clerk_auth.py",
                 "backend/tests/services/test_clerk_auth.py",
@@ -517,11 +533,7 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "h5/tests/test_accepted_integration_offline.py",
             },
         )
-        for path in (
-            "h5/bun.lock",
-            "h5/src/vireal-production.css",
-            "h5/src/vireal-v1.2.html",
-        ):
+        for path in ("h5/bun.lock",):
             with self.subTest(path=path):
                 self.assertEqual(accepted(path), current(path))
         # The reviewed finite-pool change replaces this one expression only.
