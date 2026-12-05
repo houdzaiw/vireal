@@ -284,6 +284,15 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                         "const available = ",
                         1,
                     )
+                elif name == "taskVisual":
+                    # The only delivery-view change is a persistent AI label.
+                    candidate = candidate.replace(
+                        '<div class="ai-video-wrap"><video', '<video', 1
+                    ).replace(
+                        '</video><span class="ai-video-badge">AI生成</span></div>',
+                        '</video>',
+                        1,
+                    )
                 self.assertEqual(js_function(old, name), candidate)
 
     def test_legacy_order_route_only_adds_the_hosted_write_rejection(self):
@@ -559,10 +568,9 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
         # Case bodies and fixture changes are separately reviewed. No original
         # test or dynamically generated scenario may disappear in this package.
         case = r"^\s*(?:test\(|for \(const scenario of).*"
-        self.assertEqual(
-            re.findall(case, accepted(path), re.M),
-            re.findall(case, current(path), re.M),
-        )
+        current_cases = iter(re.findall(case, current(path), re.M))
+        for original_case in re.findall(case, accepted(path), re.M):
+            self.assertIn(original_case, current_cases)
         old, new = (
             json.loads(accepted("h5/package.json")),
             json.loads(current("h5/package.json")),

@@ -839,7 +839,7 @@
   }
 
   function taskVisual(task) {
-    if (task?.status === "succeeded" && task.playback_url) return `<video class="task-video" data-task-video="${esc(task.id)}" controls playsinline preload="metadata" src="${esc(task.playback_url)}"></video>`
+    if (task?.status === "succeeded" && task.playback_url) return `<div class="ai-video-wrap"><video class="task-video" data-task-video="${esc(task.id)}" controls playsinline preload="metadata" src="${esc(task.playback_url)}"></video><span class="ai-video-badge">AI生成</span></div>`
     const failed = task && ["failed", "canceled", "expired"].includes(task.status)
     return `<div class="status-visual">${task?.effect_slug ? surface(effectBySlug(task.effect_slug), categoryFor(effectBySlug(task.effect_slug))) : ""}<div class="status-center">${failed ? `<div><span class="status-symbol failed">${icons.warning}</span><h2>${statusText(task.status)}</h2><p>${esc(task.error || "请查看任务记录，或联系客服核查。")}</p><p>${task.coin_refunded_at ? "金币已退回钱包" : task.status === "expired" ? "素材保留期已结束或作品已删除；这不代表发生退款。" : "金币结算以钱包流水为准"}</p></div>` : `<div><div class="status-spinner"></div><h2>${statusText(task?.status || "pending")}</h2><p>${task?.status === "submission_unknown" ? "正在核对服务商状态，确认前不会自动退款，避免重复补偿。" : "生成将在后台继续，可以先去浏览其他效果。"}</p><div class="progress-track"><i></i></div></div>`}</div></div>`
   }
@@ -905,8 +905,9 @@
       refunds: [paymentText("充值与退款帮助", "Recharge & refund help"), paymentText("美元套餐为100金币/$5.99、220金币/$11.99、500金币/$24.99，注册不赠币。只有后端确认真实收款后才到账；显示待确认时请不要重复付款。每人每天最多5次，全站同时最多1个任务、每天最多30次真实生成，按UTC日界恢复。新注册、充值、上传和生成仅在北京时间09:00–23:00且运营人员在场时开放，离场或维护时暂停新业务；已有订单查询、结算和交付继续处理。充值不保证即时生成名额。退款请提供订单号联系人工客服，按照订单消费情况和适用规则审核，不影响适用法律赋予的权利。退款、拒付和撤销可能暂停新充值和生成，记录仍可查看。", "USD packages: 100 credits/$5.99, 220/$11.99, 500/$24.99. No signup credits. Credits are issued only after server-side payment verification; do not repay a pending order. Limits: 5 submissions per user/day, 1 concurrent task site-wide, 30 site-wide submissions/day, resetting at UTC midnight. New registration, recharge, uploads and generation are available only while an operator is present between 09:00 and 23:00 Beijing time; new business pauses when unattended or under maintenance, while existing order queries, settlement and delivery continue. Recharge does not reserve generation capacity. Contact support with your order ID for manual refund review under applicable rules and legal rights. Refunds, disputes and reversals may suspend new purchases and generation while records remain available.")],
     }
     const [title, copy] = texts[kind]
+    const labelDisclosure = kind === "terms" ? `<p class="screen-copy">新生成视频在起始画面显示“AI生成”，播放页持续提示，导出 MP4 写入可核验的 AIGC 元数据。请保留这些标识；分享时主动声明内容由 AI 生成。</p><p class="screen-copy">Newly generated videos show an AI-generated label at the opening, keep a playback notice, and include traceable AIGC metadata in the exported MP4. Keep these labels and disclose AI generation when sharing.</p>` : ""
     const support = state.commerce?.support_email || "li522903183@gmail.com"
-    return shell(`<section class="page screen-page">${header()}<h1 class="screen-title">${esc(title)}</h1><div class="profile-card"><p class="screen-copy">${esc(copy)}</p><p class="screen-copy">${paymentText("客服", "Support")}: <a href="mailto:${esc(support)}">${esc(support)}</a></p><p class="screen-copy">2026-12-05</p></div><button class="secondary-button" data-route="home">${paymentText("返回首页", "Back to home")}</button></section>`)
+    return shell(`<section class="page screen-page">${header()}<h1 class="screen-title">${esc(title)}</h1><div class="profile-card"><p class="screen-copy">${esc(copy)}</p>${labelDisclosure}<p class="screen-copy">${paymentText("客服", "Support")}: <a href="mailto:${esc(support)}">${esc(support)}</a></p><p class="screen-copy">2026-12-05</p></div><button class="secondary-button" data-route="home">${paymentText("返回首页", "Back to home")}</button></section>`)
   }
 
   function stopAuthMountWatch() {

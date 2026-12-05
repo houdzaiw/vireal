@@ -1453,6 +1453,7 @@ test("owned result download sends authentication and saves MP4 without a public 
   })
   await page.goto("/#generation?id=qa-delivery-task")
   await expect(page.getByText(/作品保留至/)).toBeVisible()
+  await expect(page.locator(".ai-video-badge")).toHaveText("AI生成")
   const saved = page.waitForEvent("download")
   await page.getByRole("button", { name: "下载 MP4" }).click()
   expect((await saved).suggestedFilename()).toBe("vireal-qa-delivery-task.mp4")

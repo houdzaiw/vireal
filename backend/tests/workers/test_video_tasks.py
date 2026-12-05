@@ -30,6 +30,7 @@ from app.services.storage import ImageStorageError, ReadImage, StoredVideo
 from app.workers import video_tasks as worker_module
 from app.workers.video_tasks import (
     VideoOutputError,
+    VideoProcessingUnavailable,
     _download_video,
     _run_ffmpeg,
     _validate_local_video,
@@ -40,6 +41,12 @@ from app.workers.video_tasks import (
 )
 
 MP4_BYTES = b"\x00\x00\x00\x18ftypmp42generated-video"
+
+
+def fake_labeler(
+    source: Path, output: Path, _task_id: uuid.UUID, _duration: int
+) -> None:
+    output.write_bytes(source.read_bytes())
 
 
 @pytest.fixture(autouse=True)
@@ -150,6 +157,7 @@ def test_worker_retries_persistence_without_creating_a_prediction(
             process_next_video_task(
                 storage=FailingStorage(),
                 http_client=http_client,
+                generated_video_labeler=fake_labeler,
             )
             is True
         )
@@ -166,6 +174,7 @@ def test_worker_retries_persistence_without_creating_a_prediction(
             process_next_video_task(
                 storage=FailingStorage(),
                 http_client=http_client,
+                generated_video_labeler=fake_labeler,
             )
             is True
         )
@@ -178,6 +187,42 @@ def test_worker_retries_persistence_without_creating_a_prediction(
     assert "manual review" in (failed.error or "")
     assert failed.coin_refunded_at is None and failed.next_attempt_at
     assert failed.provider_task_id == task.provider_task_id
+
+
+def test_worker_never_stores_video_when_labeling_is_unavailable(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task = _create_saving_task(db)
+    monkeypatch.setattr(settings, "VIDEO_WORKER_MAX_ATTEMPTS", 1)
+    storage = LocalDemoStorage()
+
+    def cannot_label(
+        _source: Path, _output: Path, _task_id: uuid.UUID, _duration: int
+    ) -> None:
+        raise VideoProcessingUnavailable("AI label unavailable")
+
+    with httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _request: httpx.Response(
+                200, content=MP4_BYTES, headers={"Content-Type": "video/mp4"}
+            )
+        )
+    ) as client:
+        assert (
+            process_next_video_task(
+                storage=storage,
+                http_client=client,
+                generated_video_labeler=cannot_label,
+            )
+            is True
+        )
+
+    db.expire_all()
+    current = db.get(AppVideoTask, task.id)
+    assert storage.stored_content is None
+    assert current is not None and current.status == "saving"
+    assert current.coin_refunded_at is None
+    assert current.next_attempt_at is not None
 
 
 def test_cleanup_removes_expired_input_and_output_objects(db: Session) -> None:
@@ -279,6 +324,7 @@ def test_worker_renders_local_demo_from_owned_upload(
         process_next_video_task(
             storage=storage,
             local_demo_renderer=fake_renderer,
+            generated_video_labeler=fake_labeler,
         )
         is True
     )
@@ -473,6 +519,7 @@ def test_worker_normalizes_minimax_provider_output_and_handles_empty_queue(
             storage=storage,
             http_client=client,
             provider_video_normalizer=normalizer,
+            generated_video_labeler=fake_labeler,
         )
     assert storage.stored_content == MP4_BYTES
     assert normalized_durations == [5]

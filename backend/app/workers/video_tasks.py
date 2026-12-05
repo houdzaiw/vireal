@@ -29,6 +29,10 @@ DATABASE_RETRY_INITIAL_SECONDS = 1.0
 DATABASE_RETRY_MAX_SECONDS = 60.0
 LocalDemoRenderer = Callable[[Path, Path, int], None]
 ProviderVideoNormalizer = Callable[[Path, Path, int], None]
+GeneratedVideoLabeler = Callable[[Path, Path, uuid.UUID, int], None]
+AI_LABEL_IMAGE = (
+    Path(__file__).resolve().parents[1] / "assets" / "ai_generated_label.png"
+)
 
 
 class VideoOutputError(RuntimeError):
@@ -219,6 +223,102 @@ def normalize_provider_video(source: Path, output: Path, duration: int) -> None:
     _validate_local_video(output)
 
 
+def _aigc_metadata(task_id: uuid.UUID) -> str:
+    """GB 45438-2025 Annex E fields for a Vireal-created video."""
+    return json.dumps(
+        {
+            "AIGC": {
+                "Label": "1",
+                "ContentProducer": "Vireal",
+                "ProduceID": str(task_id),
+                "ReservedCode1": "",
+                "ContentPropagator": "Vireal",
+                "PropagateID": str(task_id),
+                "ReservedCode2": "",
+            }
+        },
+        ensure_ascii=True,
+        separators=(",", ":"),
+    )
+
+
+def label_generated_video(
+    source: Path, output: Path, task_id: uuid.UUID, duration: int
+) -> None:
+    """Burn a visible opening label and preserve a traceable MP4 metadata tag."""
+    if not AI_LABEL_IMAGE.is_file():
+        raise VideoProcessingUnavailable("AI video label asset is unavailable")
+    metadata = _aigc_metadata(task_id)
+    _run_ffmpeg(
+        [
+            settings.LOCAL_DEMO_FFMPEG_PATH,
+            "-y",
+            "-i",
+            str(source),
+            "-loop",
+            "1",
+            "-i",
+            str(AI_LABEL_IMAGE),
+            "-filter_complex",
+            "[0:v]scale=720:1280:force_original_aspect_ratio=increase,"
+            "crop=720:1280,fps=25,format=yuv420p[base];"
+            "[base][1:v]overlay=x=W-w-20:y=20:enable='lt(t,3)':"
+            "format=auto,format=yuv420p[v]",
+            "-map",
+            "[v]",
+            "-map",
+            "0:a?",
+            "-t",
+            str(duration),
+            "-c:v",
+            "libx264",
+            "-crf",
+            "20",
+            "-preset",
+            "veryfast",
+            "-c:a",
+            "aac",
+            "-metadata",
+            f"AIGC={metadata}",
+            "-movflags",
+            "+faststart+use_metadata_tags",
+            str(output),
+        ],
+        operation="labeling a generated video",
+    )
+    _validate_local_video(output)
+    try:
+        probe = subprocess.run(
+            [
+                str(Path(settings.LOCAL_DEMO_FFMPEG_PATH).with_name("ffprobe")),
+                "-v",
+                "error",
+                "-show_entries",
+                "format_tags=AIGC",
+                "-of",
+                "json",
+                str(output),
+            ],
+            check=True,
+            capture_output=True,
+            timeout=settings.LOCAL_DEMO_TIMEOUT_SECONDS,
+        )
+        observed = (
+            json.loads(probe.stdout).get("format", {}).get("tags", {}).get("AIGC")
+        )
+    except (
+        OSError,
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+        ValueError,
+    ) as exc:
+        raise VideoProcessingUnavailable(
+            "AI video metadata could not be verified"
+        ) from exc
+    if observed != metadata:
+        raise VideoProcessingUnavailable("AI video metadata was not preserved")
+
+
 def _record_worker_failure(
     session: Session, task: AppVideoTask, exc: Exception
 ) -> None:
@@ -255,6 +355,7 @@ def process_next_video_task(
     http_client: httpx.Client | None = None,
     local_demo_renderer: LocalDemoRenderer = render_local_demo,
     provider_video_normalizer: ProviderVideoNormalizer = normalize_provider_video,
+    generated_video_labeler: GeneratedVideoLabeler = label_generated_video,
 ) -> bool:
     with Session(engine) as session:
         task_id = _claim_video_task(session)
@@ -319,7 +420,6 @@ def process_next_video_task(
                     temp_paths.append(output_path)
                     local_demo_renderer(source_path, output_path, task.duration)
                     _validate_local_video(output_path)
-                    content_type = "video/mp4"
                     video_path = output_path
                 else:
                     if not task.provider_output_url:
@@ -330,7 +430,7 @@ def process_next_video_task(
                     ) as downloaded_file:
                         downloaded_path = Path(downloaded_file.name)
                     temp_paths.append(downloaded_path)
-                    content_type = _download_video(
+                    _download_video(
                         url=task.provider_output_url,
                         target=downloaded_path,
                         http_client=client,
@@ -352,12 +452,20 @@ def process_next_video_task(
                         )
                         _validate_local_video(normalized_path)
                         video_path = normalized_path
-                        content_type = "video/mp4"
+                with tempfile.NamedTemporaryFile(
+                    suffix=".mp4", delete=False
+                ) as labeled_file:
+                    labeled_path = Path(labeled_file.name)
+                temp_paths.append(labeled_path)
+                generated_video_labeler(
+                    video_path, labeled_path, task.id, task.duration
+                )
+                _validate_local_video(labeled_path)
                 stored = media_storage.store_video_file(
                     app_user_id=task.app_user_id,
                     task_id=task.id,
-                    file_path=video_path,
-                    content_type=content_type,
+                    file_path=labeled_path,
+                    content_type="video/mp4",
                 )
             except (
                 httpx.HTTPError,

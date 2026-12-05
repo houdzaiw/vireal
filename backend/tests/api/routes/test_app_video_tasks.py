@@ -670,7 +670,16 @@ def test_mocked_upload_prediction_webhook_worker_and_playback_flow(
         )
 
     with httpx.Client(transport=httpx.MockTransport(output_handler)) as http_client:
-        assert process_next_video_task(storage=storage, http_client=http_client) is True
+        assert (
+            process_next_video_task(
+                storage=storage,
+                http_client=http_client,
+                generated_video_labeler=lambda source, output, _task_id, _duration: (
+                    output.write_bytes(source.read_bytes())
+                ),
+            )
+            is True
+        )
     assert storage.stored_content == MP4_BYTES
 
     monkeypatch.setattr(app_video_tasks_module, "get_image_storage", lambda: storage)
