@@ -507,7 +507,7 @@ class VirealH5ProductionTests(unittest.TestCase):
         self.assertIn("受控验收不代表公众注册或充值已经开放", self.app)
 
     def test_initial_launch_coin_policy_and_staffed_hours_are_disclosed(self) -> None:
-        self.assertIn("首批购买的金币不设自动到期", self.app)
+        self.assertIn("已购买金币不设自动到期", self.app)
         self.assertIn(
             "not a promise of perpetual operation or permanent media storage", self.app
         )

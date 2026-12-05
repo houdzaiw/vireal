@@ -130,6 +130,29 @@ async function mockGenerationAcceptance(page: Page, overrides = {}) {
   await page.route("https://api.example.com/api/v1/app/wallet", route => route.fulfill({ json: { balance: 100, daily_remaining: 5, concurrent_remaining: 1, ledger: [] } }))
 }
 
+test("closed creative studio previews all themes without uploads or purchases", async ({ page }) => {
+  await mockPublicApi(page)
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: false, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: false, generation_enabled: false, products: [],
+  } }))
+  const mutations: string[] = []
+  page.on("request", request => { if (!["GET", "HEAD"].includes(request.method())) mutations.push(request.url()) })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/#home")
+  for (const [theme, label] of [["character", "原创角色"], ["pet", "宠物趣事"], ["object", "物品脑洞"]]) {
+    await page.locator(`[data-concept="${theme}"]`).click()
+    await expect(page.getByRole("heading", { name: label })).toBeVisible()
+    await expect(page.getByText("界面动效示意 · 非 AI 生成结果")).toBeVisible()
+    await expect(page.locator("input[type=file], [data-generate], paypal-button")).toHaveCount(0)
+    await page.locator("[data-concept-action]").last().click()
+    await expect(page.locator(".concept-stage.motion-hop")).toBeVisible()
+    await page.locator(".concept-back").click()
+  }
+  expect(mutations).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
 test("generation acceptance only shows dance 5 seconds, without payment or automatic submission", async ({ page }) => {
   await mockGenerationAcceptance(page)
   const mutations: string[] = []

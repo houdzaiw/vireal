@@ -13,6 +13,37 @@ const catalog = { categories: [{ id: "category-offline", slug: "kiss", name_zh: 
 const flush = async () => { for (let i = 0; i < 40; i++) await Promise.resolve() }
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
 
+test("creative theme previews stay available without catalog and never submit business requests", async () => {
+  const r = runtime({ hash: "#home", effectCatalog: { categories: [] } })
+  await r.settle()
+  assert.match(r.html, /data-concept="character"/)
+  assert.match(r.html, /data-concept="pet"/)
+  assert.match(r.html, /data-concept="object"/)
+  await r.click("[data-concept]", { concept: "pet" })
+  assert.equal(r.context.location.hash, "#concept?theme=pet")
+  await r.visit(r.context.location.hash)
+  await r.click("[data-concept-action]", { conceptAction: "轻跳" })
+  assert.match(r.context.location.hash, /theme=pet&action=/)
+  await r.visit(r.context.location.hash)
+  assert.match(r.html, /motion-hop/)
+  for (const [theme, label] of [["character", "原创角色"], ["pet", "宠物趣事"], ["object", "物品脑洞"]]) {
+    await r.visit(`#concept?theme=${theme}`)
+    assert.match(r.html, new RegExp(label))
+    assert.match(r.html, /界面动效示意 · 非 AI 生成结果/)
+    assert.match(r.html, /不会提交生成任务或扣费/)
+    assert.doesNotMatch(r.html, /data-upload-index|data-generate|paypalCheckout/)
+  }
+  await r.visit("#concept?theme=pet&action=%E8%BD%BB%E8%B7%B3")
+  assert.match(r.html, /motion-hop/)
+  assert.equal(r.requests.every(({ method }) => method === "GET"), true)
+  const outage = runtime({ hash: "#home", request: async path => {
+    if (path.endsWith("/effect-catalog")) throw new Error("offline catalog unavailable")
+  } })
+  await outage.settle()
+  assert.match(outage.html, /data-concept="character"/)
+  assert.match(outage.html, /现有目录暂时无法读取/)
+})
+
 function clock() {
   let now = 0, id = 0
   const timers = new Map()
@@ -116,7 +147,7 @@ function runtime({ hash = "#login", search = "", config = closed, sdk = null, re
     async sdkReady(clerk) { window.VirealClerk = clerk; windowEvents.get("vireal:clerk-ready")({ detail: clerk }); await this.settle() },
     async sdkError(detail) { windowEvents.get("vireal:clerk-error")({ detail }); await this.settle() },
     async visit(value) { location.hash = value; windowEvents.get("hashchange")(); await this.settle() },
-    async click(selector) { documentEvents.get("click")({ target: { closest: s => s === selector ? {} : null } }); await this.settle() },
+    async click(selector, dataset = {}) { documentEvents.get("click")({ target: { closest: s => s === selector ? { dataset } : null } }); await this.settle() },
     async loadAuthScript(Clerk) {
       nativeHashEvents = true
       context.Clerk = Clerk; context.ui = {}
