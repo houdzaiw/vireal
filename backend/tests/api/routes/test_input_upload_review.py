@@ -1,0 +1,133 @@
+"""Hosted source photos cannot enter generation before a restricted review."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from sqlmodel import Session
+
+from app.api.routes import admin_uploads, app_video_tasks
+from app.core.config import settings
+from app.models import AppUpload, AppUser
+from app.services.storage import ReadImage
+from tests.utils.app_user import app_authentication_headers
+
+
+class ReviewStorage:
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+
+    def read_app_image(self, _url: str) -> ReadImage:
+        return ReadImage(content=b"\x89PNG\r\n\x1a\nsource", content_type="image/png")
+
+    def delete_object(self, object_key: str) -> None:
+        self.deleted.append(object_key)
+
+
+def _pending(
+    db: Session, client: TestClient, *, rights: bool = True
+) -> tuple[AppUpload, dict[str, str]]:
+    owner_headers, login = app_authentication_headers(client=client)
+    upload = AppUpload(
+        app_user_id=uuid.UUID(login["app_user"]["id"]),
+        url=f"/private/{uuid.uuid4()}.png",
+        object_key=f"vireal/images/{uuid.uuid4()}.png",
+        content_type="image/png",
+        size=14,
+        rights_confirmed=rights,
+        review_status="pending",
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    db.add(upload)
+    db.commit()
+    db.refresh(upload)
+    return upload, owner_headers
+
+
+def test_pending_image_needs_review_and_owner_only_preview(
+    client: TestClient,
+    db: Session,
+    superuser_token_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    upload, owner_headers = _pending(db, client)
+    other_headers, _ = app_authentication_headers(client=client)
+    storage = ReviewStorage()
+    monkeypatch.setattr(admin_uploads, "get_image_storage", lambda: storage)
+    monkeypatch.setattr(app_video_tasks.settings, "ENVIRONMENT", "staging")
+    with pytest.raises(HTTPException) as blocked:
+        app_video_tasks._get_owned_uploads(
+            session=db,
+            current_app_user=db.get(AppUser, upload.app_user_id),
+            upload_ids=[upload.id],
+        )
+    assert blocked.value.status_code == 409
+    db.rollback()  # Release the test's SELECT FOR UPDATE before API review requests.
+    base = f"{settings.API_V1_STR}/app/uploads/{upload.id}"
+    assert client.get(base, headers=owner_headers).json()["review_status"] == "pending"
+    assert client.get(base, headers=other_headers).status_code == 404
+    admin_base = f"{settings.API_V1_STR}/admin/app/uploads"
+    assert client.get(admin_base, headers=owner_headers).status_code in (401, 403, 404)
+    assert client.get(admin_base, headers=superuser_token_headers).json()["count"] >= 1
+    preview = client.get(
+        f"{admin_base}/{upload.id}/review-image", headers=superuser_token_headers
+    )
+    assert preview.status_code == 200
+    assert preview.headers["cache-control"] == "private, no-store"
+    body = {
+        "decision": "approve",
+        "reason": "Reviewed source image",
+        "idempotency_key": f"qa-{uuid.uuid4()}",
+    }
+    approved = client.post(
+        f"{admin_base}/{upload.id}/content-review",
+        headers=superuser_token_headers,
+        json=body,
+    )
+    assert approved.status_code == 200
+    assert approved.json()["review_status"] == "approved"
+    assert (
+        client.post(
+            f"{admin_base}/{upload.id}/content-review",
+            headers=superuser_token_headers,
+            json=body,
+        ).status_code
+        == 200
+    )
+    assert storage.deleted == []
+
+
+def test_rejection_deletes_source_and_unconfirmed_rights_cannot_be_approved(
+    client: TestClient,
+    db: Session,
+    superuser_token_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    upload, owner_headers = _pending(db, client, rights=False)
+    storage = ReviewStorage()
+    monkeypatch.setattr(admin_uploads, "get_image_storage", lambda: storage)
+    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
+    path = f"{settings.API_V1_STR}/admin/app/uploads/{upload.id}/content-review"
+    body = {
+        "decision": "approve",
+        "reason": "Reviewed source image",
+        "idempotency_key": f"qa-{uuid.uuid4()}",
+    }
+    assert (
+        client.post(path, headers=superuser_token_headers, json=body).status_code == 409
+    )
+    body["decision"] = "reject"
+    body["idempotency_key"] = f"qa-{uuid.uuid4()}"
+    rejected = client.post(path, headers=superuser_token_headers, json=body)
+    assert rejected.status_code == 200
+    assert rejected.json()["review_status"] == "rejected"
+    assert storage.deleted == [upload.object_key]
+    assert (
+        client.get(
+            f"{settings.API_V1_STR}/app/uploads/{upload.id}/content",
+            headers=owner_headers,
+        ).status_code
+        == 410
+    )

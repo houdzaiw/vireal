@@ -246,3 +246,70 @@ test("non-superuser cannot open task operations", async ({ page }) => {
     page.getByRole("button", { name: "按原扣币记录结案" }),
   ).toHaveCount(0)
 })
+
+test("source image review requires private preview and explicit decision", async ({
+  page,
+}) => {
+  await mockAdmin(page)
+  const upload = {
+    id: "00000000-0000-4000-8000-000000000003",
+    app_user_id: userId,
+    content_type: "image/png",
+    size: 1024,
+    rights_confirmed: true,
+    status: "active",
+    review_status: "pending",
+    created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 3600000).toISOString(),
+    reviewed_at: null,
+    reviewed_by_admin_id: null,
+    review_note: null,
+  }
+  await page.route("**/api/v1/admin/app/uploads?**", (route) =>
+    route.fulfill({ json: { data: [upload], count: 1 } }),
+  )
+  let previews = 0
+  await page.route(
+    `**/api/v1/admin/app/uploads/${upload.id}/review-image`,
+    async (route) => {
+      previews++
+      await route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      })
+    },
+  )
+  const decisions: string[] = []
+  await page.route(
+    `**/api/v1/admin/app/uploads/${upload.id}/content-review`,
+    async (route) => {
+      const body = route.request().postDataJSON()
+      expect(body.reason).toBe("Reviewed synthetic image")
+      expect(body.idempotency_key).toBeTruthy()
+      decisions.push(body.decision)
+      await route.fulfill({
+        json: {
+          ...upload,
+          review_status: body.decision === "approve" ? "approved" : "rejected",
+        },
+      })
+    },
+  )
+  await page.goto("/upload-reviews")
+  await page.getByRole("button", { name: /image\/png/ }).click()
+  const approve = page.getByRole("button", { name: "批准素材" })
+  await expect(approve).toBeDisabled()
+  await page
+    .getByLabel("审核原因（至少 5 字）")
+    .fill("Reviewed synthetic image")
+  await page.getByRole("checkbox").check()
+  await expect(approve).toBeDisabled()
+  await page.getByRole("button", { name: "加载私有预览" }).click()
+  await expect(page.getByAltText("待审核用户源照片")).toBeVisible()
+  await approve.click()
+  await expect.poll(() => previews).toBe(1)
+  await expect.poll(() => decisions).toEqual(["approve"])
+})

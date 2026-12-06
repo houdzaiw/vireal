@@ -393,6 +393,7 @@ def process_next_video_task(
                         upload is None
                         or upload.app_user_id != task.app_user_id
                         or upload.status != "active"
+                        or upload.review_status != "approved"
                         or upload.expires_at <= datetime.now(UTC)
                     ):
                         raise VideoOutputError(
@@ -532,6 +533,8 @@ def cleanup_expired_media(*, storage: ImageStorage | None = None) -> int:
                 )
                 continue
             upload.status = "deleted"
+            if upload.review_status == "pending":
+                upload.review_status = "expired"
             upload.deleted_at = now
             session.add(upload)
             cleaned += 1

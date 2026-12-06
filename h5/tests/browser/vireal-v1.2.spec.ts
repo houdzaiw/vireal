@@ -225,6 +225,7 @@ test("lost generation response recovers existing task instead of enabling anothe
     return route.abort("failed")
   })
   await page.goto("/?generation_acceptance=1#generate?video=dance-1")
+  await page.locator("[data-rights-confirmed]").check()
   await page.locator("input[type=file]").setInputFiles({ name: "isolated.png", mimeType: "image/png", buffer: Buffer.from("isolated image") })
   await expect(page.locator("[data-generate]")).toBeEnabled()
   await page.locator("[data-generate]").click()
@@ -1307,6 +1308,7 @@ test("photo uploads prevent another file picker from being replaced mid-selectio
   })
   await page.goto("/#generate?category=kiss&video=kiss-1")
   await expect(page.locator(".energy-pill")).toContainText("500")
+  await page.locator("[data-rights-confirmed]").check()
   await page.locator("[data-upload-index='0']").setInputFiles({ name: "qa.png", mimeType: "image/png", buffer: Buffer.from("qa-image") })
   try {
     await expect(page.locator("[data-upload-index='1']")).toBeDisabled()
@@ -1318,6 +1320,61 @@ test("photo uploads prevent another file picker from being replaced mid-selectio
   await expect(page.locator("[data-upload-index='1']")).toBeEnabled()
   await expect(page.locator("[data-remove-upload='0']")).toBeEnabled()
   await expect(page.locator("[data-generate]")).toContainText("还需上传 1 张照片")
+})
+
+test("pending source review blocks generation until the owner refreshes approval", async ({ page }) => {
+  await mockSignedInApi(page)
+  const expires_at = new Date(Date.now() + 3600000).toISOString()
+  let review_status = "pending"
+  await page.route("https://api.example.com/api/v1/app/uploads/images", async (route) => {
+    expect(route.request().postData()).toContain('name="rights_confirmed"')
+    await route.fulfill({ json: { id: "qa-reviewed-upload", expires_at, review_status } })
+  })
+  await page.route("https://api.example.com/api/v1/app/uploads/qa-reviewed-upload", async (route) => {
+    await route.fulfill({ json: { id: "qa-reviewed-upload", expires_at, review_status } })
+  })
+  let submissions = 0
+  await page.route("https://api.example.com/api/v1/app/video-tasks", async (route) => {
+    submissions++
+    await route.abort()
+  })
+  await page.goto("/#generate?category=dance&video=dance-1")
+  await expect(page.locator(".energy-pill")).toContainText("500")
+  await page.locator("[data-rights-confirmed]").check()
+  await page.locator("[data-upload-index='0']").setInputFiles({ name: "qa.png", mimeType: "image/png", buffer: Buffer.from("qa-image") })
+  await expect(page.locator("[data-generate]")).toContainText("等待素材审核")
+  await expect(page.locator("[data-generate]")).toBeDisabled()
+  expect(submissions).toBe(0)
+  review_status = "approved"
+  await page.getByRole("button", { name: "刷新素材审核状态" }).click()
+  await expect(page.locator("[data-generate]")).toBeEnabled()
+  expect(submissions).toBe(0)
+})
+
+test("pending source review restores the owner's private preview after reload", async ({ page }) => {
+  await mockSignedInApi(page)
+  const expires_at = new Date(Date.now() + 3600000).toISOString()
+  await page.route("https://api.example.com/api/v1/app/uploads/images", route =>
+    route.fulfill({ json: { id: "qa-restored-upload", expires_at, review_status: "pending" } }),
+  )
+  await page.route("https://api.example.com/api/v1/app/uploads/qa-restored-upload", route =>
+    route.fulfill({ json: { id: "qa-restored-upload", expires_at, review_status: "pending" } }),
+  )
+  await page.route("https://api.example.com/api/v1/app/uploads/qa-restored-upload/content", route =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==", "base64"),
+    }),
+  )
+  await page.goto("/#generate?category=dance&video=dance-1")
+  await expect(page.locator(".energy-pill")).toContainText("500")
+  await page.locator("[data-rights-confirmed]").check()
+  await page.locator("[data-upload-index='0']").setInputFiles({ name: "qa.png", mimeType: "image/png", buffer: Buffer.from("qa-image") })
+  await expect(page.locator(".upload-review-badge")).toBeVisible()
+  await page.reload()
+  await expect(page.locator(".upload-review-badge")).toBeVisible()
+  await expect(page.locator(".upload-tile img")).toBeVisible()
+  await expect(page.locator("[data-generate]")).toBeDisabled()
 })
 
 test("generation retries reuse the same idempotency key after a lost response", async ({ page }) => {
@@ -1337,6 +1394,7 @@ test("generation retries reuse the same idempotency key after a lost response", 
   })
   await page.goto("/#generate?category=dance&video=dance-1")
   await expect(page.locator(".energy-pill")).toContainText("500")
+  await page.locator("[data-rights-confirmed]").check()
   await page.locator("input[type=file]").setInputFiles({ name: "qa.png", mimeType: "image/png", buffer: Buffer.from("qa-image") })
   await expect(page.locator("[data-generate]")).toBeEnabled()
   await page.locator("[data-generate]").click()

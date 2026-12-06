@@ -28,6 +28,7 @@ import { Route as LayoutEffectCategoriesRouteImport } from './routes/_layout/eff
 import { Route as LayoutEffectsRouteImport } from './routes/_layout/effects'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
+import { Route as LayoutUploadReviewsRouteImport } from './routes/_layout/upload-reviews'
 import { Route as LayoutVideoTasksRouteImport } from './routes/_layout/video-tasks'
 
 const LayoutRoute = LayoutRouteImport.update({
@@ -124,6 +125,11 @@ const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutUploadReviewsRoute = LayoutUploadReviewsRouteImport.update({
+  id: '/upload-reviews',
+  path: '/upload-reviews',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutVideoTasksRoute = LayoutVideoTasksRouteImport.update({
   id: '/video-tasks',
   path: '/video-tasks',
@@ -149,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/effects': typeof LayoutEffectsRoute
   '/items': typeof LayoutItemsRoute
   '/settings': typeof LayoutSettingsRoute
+  '/upload-reviews': typeof LayoutUploadReviewsRoute
   '/video-tasks': typeof LayoutVideoTasksRoute
 }
 export interface FileRoutesByTo {
@@ -169,6 +176,7 @@ export interface FileRoutesByTo {
   '/effects': typeof LayoutEffectsRoute
   '/items': typeof LayoutItemsRoute
   '/settings': typeof LayoutSettingsRoute
+  '/upload-reviews': typeof LayoutUploadReviewsRoute
   '/video-tasks': typeof LayoutVideoTasksRoute
   '/': typeof LayoutIndexRoute
 }
@@ -192,6 +200,7 @@ export interface FileRoutesById {
   '/_layout/effects': typeof LayoutEffectsRoute
   '/_layout/items': typeof LayoutItemsRoute
   '/_layout/settings': typeof LayoutSettingsRoute
+  '/_layout/upload-reviews': typeof LayoutUploadReviewsRoute
   '/_layout/video-tasks': typeof LayoutVideoTasksRoute
   '/_layout/': typeof LayoutIndexRoute
 }
@@ -216,6 +225,7 @@ export interface FileRouteTypes {
     | '/effects'
     | '/items'
     | '/settings'
+    | '/upload-reviews'
     | '/video-tasks'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
     | '/effects'
     | '/items'
     | '/settings'
+    | '/upload-reviews'
     | '/video-tasks'
     | '/'
   id:
@@ -258,6 +269,7 @@ export interface FileRouteTypes {
     | '/_layout/effects'
     | '/_layout/items'
     | '/_layout/settings'
+    | '/_layout/upload-reviews'
     | '/_layout/video-tasks'
     | '/_layout/'
   fileRoutesById: FileRoutesById
@@ -406,6 +418,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutSettingsRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/upload-reviews': {
+      id: '/_layout/upload-reviews'
+      path: '/upload-reviews'
+      fullPath: '/upload-reviews'
+      preLoaderRoute: typeof LayoutUploadReviewsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/video-tasks': {
       id: '/_layout/video-tasks'
       path: '/video-tasks'
@@ -429,6 +448,7 @@ interface LayoutRouteChildren {
   LayoutEffectsRoute: typeof LayoutEffectsRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
+  LayoutUploadReviewsRoute: typeof LayoutUploadReviewsRoute
   LayoutVideoTasksRoute: typeof LayoutVideoTasksRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
 }
@@ -446,6 +466,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutEffectsRoute: LayoutEffectsRoute,
   LayoutItemsRoute: LayoutItemsRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
+  LayoutUploadReviewsRoute: LayoutUploadReviewsRoute,
   LayoutVideoTasksRoute: LayoutVideoTasksRoute,
   LayoutIndexRoute: LayoutIndexRoute,
 }

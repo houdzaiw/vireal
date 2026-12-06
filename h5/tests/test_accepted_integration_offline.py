@@ -356,7 +356,22 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
             "h5/tests/browser/pilot-admission.spec.ts",
         ):
             with self.subTest(path=path):
-                self.assertEqual(accepted(path, INTEGRATED_BASE), current(path))
+                old, new = accepted(path, INTEGRATED_BASE), current(path)
+                if path == "backend/tests/api/routes/test_pilot_admission.py":
+                    # The race test supplies the new required rights assertion;
+                    # its storage-cleanup and admission assertions stay exact.
+                    expected = old.replace(
+                        "        headers=headers(token, path),\n"
+                        '        files={"file": ("test.png", b"synthetic", "image/png")},\n',
+                        "        headers=headers(token, path),\n"
+                        '        data={"rights_confirmed": "true"},\n'
+                        '        files={"file": ("test.png", b"synthetic", "image/png")},\n',
+                        1,
+                    )
+                    self.assertNotEqual(expected, old)
+                    self.assertEqual(expected, new)
+                else:
+                    self.assertEqual(old, new)
 
     def test_h5_workflow_only_adds_history_and_complete_offline_regression(self):
         path = ".github/workflows/test-h5.yml"
@@ -579,6 +594,14 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "backend/app/api/routes/admin_video_tasks.py",
                 "backend/app/api/routes/app_generations.py",
                 "backend/app/alembic/versions/6a9e4c2d1b7f_output_delivery_review.py",
+                "backend/app/alembic/versions/7b0f3c4d5e6a_input_upload_review.py",
+                "backend/app/api/routes/admin_uploads.py",
+                "backend/tests/api/routes/test_input_upload_review.py",
+                "backend/tests/api/routes/test_generation_acceptance.py",
+                "backend/tests/api/routes/test_internal_acceptance.py",
+                "frontend/src/routes/_layout/upload-reviews.tsx",
+                "frontend/src/components/Sidebar/AppSidebar.tsx",
+                "frontend/src/routeTree.gen.ts",
                 "backend/app/services/coin_wallet.py",
                 # API review endpoints regenerate the checked-in frontend client;
                 # CI packaging fixes scope vendored text and generated assets.

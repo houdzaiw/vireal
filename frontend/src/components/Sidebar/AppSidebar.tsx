@@ -8,6 +8,7 @@ import {
   Images,
   MessageSquareText,
   ReceiptText,
+  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Users,
@@ -47,6 +48,7 @@ export function AppSidebar() {
         { icon: Images, title: "Effects", path: "/effects" },
         { icon: Coins, title: "Coin Wallet", path: "/coin-wallet" },
         { icon: Film, title: "Video Tasks", path: "/video-tasks" },
+        { icon: ShieldCheck, title: "Upload Reviews", path: "/upload-reviews" },
         {
           icon: MessageSquareText,
           title: "App Contents",

@@ -30,6 +30,7 @@ import Foundation
     func initializeSession() async throws -> AppSession { .init(appUser: currentUser(), isNewUser: false, internalGenerationAllowed: false, generationAcceptanceReadAllowed: false) }
     func wallet() async throws -> Wallet { .init(balance: credits, dailyRemaining: 5, concurrentRemaining: 1, globalRealRemaining: 30, resetsAt: Date().addingTimeInterval(86400), paymentHold: false, ledger: []) }
     func upload(_ jpeg: Data) async throws -> UploadedImage { .init(id: UUID().uuidString, expiresAt: Date().addingTimeInterval(86400)) }
+    func uploadStatus(id: String) async throws -> UploadedImage { .init(id: id, expiresAt: Date().addingTimeInterval(86400)) }
     func createTask(_ request: GenerationRequest, key: String) async throws -> VideoTask {
         submittedKeys.append(key)
         if let submissionFailure { throw submissionFailure }

@@ -353,6 +353,92 @@ export type AdminMediaPublic = {
 };
 
 /**
+ * AdminUploadPublic
+ */
+export type AdminUploadPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * App User Id
+     */
+    app_user_id: string;
+    /**
+     * Content Type
+     */
+    content_type: string;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Rights Confirmed
+     */
+    rights_confirmed: boolean;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Review Status
+     */
+    review_status: string;
+    /**
+     * Created At
+     */
+    created_at: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Reviewed At
+     */
+    reviewed_at: string | null;
+    /**
+     * Reviewed By Admin Id
+     */
+    reviewed_by_admin_id: string | null;
+    /**
+     * Review Note
+     */
+    review_note: string | null;
+};
+
+/**
+ * AdminUploadReview
+ */
+export type AdminUploadReview = {
+    /**
+     * Decision
+     */
+    decision: 'approve' | 'reject';
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Idempotency Key
+     */
+    idempotency_key: string;
+};
+
+/**
+ * AdminUploadsPublic
+ */
+export type AdminUploadsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AdminUploadPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * AdminVariantInput
  */
 export type AdminVariantInput = {
@@ -1638,6 +1724,10 @@ export type AppUploadPublic = {
      * Expires At
      */
     expires_at: string;
+    /**
+     * Review Status
+     */
+    review_status?: 'approved' | 'pending' | 'rejected' | 'expired';
 };
 
 /**
@@ -2116,6 +2206,10 @@ export type Body_app_uploads_upload_app_image = {
      * File
      */
     file: Blob | File;
+    /**
+     * Rights Confirmed
+     */
+    rights_confirmed?: boolean;
 };
 
 /**
@@ -3552,6 +3646,36 @@ export type appUploadsUploadAppImageResponses = {
 };
 
 export type appUploadsUploadAppImageResponse = appUploadsUploadAppImageResponses[keyof appUploadsUploadAppImageResponses];
+
+export type appUploadsReadOwnedUploadData = {
+    body?: never;
+    path: {
+        /**
+         * Upload Id
+         */
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/app/uploads/{upload_id}';
+};
+
+export type appUploadsReadOwnedUploadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type appUploadsReadOwnedUploadError = appUploadsReadOwnedUploadErrors[keyof appUploadsReadOwnedUploadErrors];
+
+export type appUploadsReadOwnedUploadResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppUploadPublic;
+};
+
+export type appUploadsReadOwnedUploadResponse = appUploadsReadOwnedUploadResponses[keyof appUploadsReadOwnedUploadResponses];
 
 export type appContentsCreateContentData = {
     body: AppContentCreate;
@@ -5393,6 +5517,102 @@ export type adminEffectCatalogAdjustUserCoinsResponses = {
 };
 
 export type adminEffectCatalogAdjustUserCoinsResponse = adminEffectCatalogAdjustUserCoinsResponses[keyof adminEffectCatalogAdjustUserCoinsResponses];
+
+export type adminUploadReviewsReadUploadsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Pending Only
+         */
+        pending_only?: boolean;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/admin/app/uploads';
+};
+
+export type adminUploadReviewsReadUploadsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminUploadReviewsReadUploadsError = adminUploadReviewsReadUploadsErrors[keyof adminUploadReviewsReadUploadsErrors];
+
+export type adminUploadReviewsReadUploadsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminUploadsPublic;
+};
+
+export type adminUploadReviewsReadUploadsResponse = adminUploadReviewsReadUploadsResponses[keyof adminUploadReviewsReadUploadsResponses];
+
+export type adminUploadReviewsReadImageForReviewData = {
+    body?: never;
+    path: {
+        /**
+         * Upload Id
+         */
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/uploads/{upload_id}/review-image';
+};
+
+export type adminUploadReviewsReadImageForReviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminUploadReviewsReadImageForReviewError = adminUploadReviewsReadImageForReviewErrors[keyof adminUploadReviewsReadImageForReviewErrors];
+
+export type adminUploadReviewsReadImageForReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type adminUploadReviewsReviewUploadData = {
+    body: AdminUploadReview;
+    path: {
+        /**
+         * Upload Id
+         */
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/uploads/{upload_id}/content-review';
+};
+
+export type adminUploadReviewsReviewUploadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminUploadReviewsReviewUploadError = adminUploadReviewsReviewUploadErrors[keyof adminUploadReviewsReviewUploadErrors];
+
+export type adminUploadReviewsReviewUploadResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminUploadPublic;
+};
+
+export type adminUploadReviewsReviewUploadResponse = adminUploadReviewsReviewUploadResponses[keyof adminUploadReviewsReviewUploadResponses];
 
 export type adminVideoReportsListVideoReportsData = {
     body?: never;

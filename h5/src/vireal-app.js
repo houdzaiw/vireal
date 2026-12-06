@@ -56,6 +56,10 @@
     authSyncing: false,
     authSyncedSessionId: "",
     uploads: [],
+    uploadEffectSlug: "",
+    uploadNotice: "",
+    uploadReviewRefreshing: false,
+    rightsConfirmed: false,
     selectedVariants: {},
     generationAttempt: null,
     isSubmitting: false,
@@ -594,6 +598,9 @@
     state.generationAttempt = null
     state.uploads.forEach((item) => item?.preview && URL.revokeObjectURL(item.preview))
     state.uploads = []
+    state.uploadEffectSlug = ""
+    state.uploadNotice = ""
+    state.rightsConfirmed = false
     stopTaskPolling()
     state.authSyncedSessionId = ""
     clearTimeout(state.playbackTimer)
@@ -646,9 +653,13 @@
         state.generationAttempt = null
         state.uploads.forEach((item) => item?.preview && URL.revokeObjectURL(item.preview))
         state.uploads = []
+        state.uploadEffectSlug = ""
+        state.uploadNotice = ""
+        state.rightsConfirmed = false
         stopTaskPolling()
       }
       state.appUser = payload.app_user
+      if (route().name === "generate") enterEffect(route().params.get("video"))
       state.internalGenerationAllowed = payload.internal_generation_allowed === true
       state.authSyncedSessionId = sessionId
       state.authReady = true
@@ -822,9 +833,10 @@
     const enough = state.wallet && variant && state.wallet.balance >= variant.coin_cost
     const uploaded = state.uploads.filter((entry) => entry?.id).length
     const uploading = state.uploads.some((entry) => entry?.pending)
+    const awaitingReview = state.uploads.some((entry) => entry?.review_status === "pending")
     const uploadTiles = Array.from({ length: effect.input_image_count }, (_, index) => {
       const entry = state.uploads[index]
-      return `<label class="upload-tile" aria-pressed="${Boolean(entry)}" aria-busy="${Boolean(entry?.pending)}"><input type="file" accept="image/jpeg,image/png,image/webp" data-upload-index="${index}" ${uploading ? "disabled" : ""}>${entry ? `<img src="${esc(entry.preview)}" alt="${entry.pending ? "正在上传照片" : "已上传照片"} ${index + 1}"><button class="remove-upload" type="button" data-remove-upload="${index}" ${uploading ? "disabled" : ""}>×</button>` : `<span class="upload-center"><span class="plus-ring">${icons.plus}</span><span class="upload-title">${effect.input_image_count === 2 ? `照片 ${index + 1}` : "添加照片"}</span><span class="upload-hint">JPG / PNG / WebP</span></span>`}</label>`
+      return `<label class="upload-tile" aria-pressed="${Boolean(entry)}" aria-busy="${Boolean(entry?.pending)}"><input type="file" accept="image/jpeg,image/png,image/webp" data-upload-index="${index}" ${uploading ? "disabled" : ""}>${entry ? `<img src="${esc(entry.preview)}" alt="${entry.pending ? "正在上传照片" : "已上传照片"} ${index + 1}">${entry.review_status === "pending" ? '<span class="upload-review-badge">素材审核中</span>' : ""}<button class="remove-upload" type="button" data-remove-upload="${index}" ${uploading ? "disabled" : ""}>×</button>` : `<span class="upload-center"><span class="plus-ring">${icons.plus}</span><span class="upload-title">${effect.input_image_count === 2 ? `照片 ${index + 1}` : "添加照片"}</span><span class="upload-hint">JPG / PNG / WebP</span></span>`}</label>`
     }).join("")
     const variants = (generationAcceptanceRestricted() ? [variant] : effect.variants).map((item) => `<button class="duration-button" data-variant="${item.id}" aria-pressed="${item.id === variant?.id}"><b>${item.duration_seconds} 秒</b><small>${item.coin_cost} ✦</small></button>`).join("")
     const recommendedEffects = (generationAcceptanceRestricted() ? [] : effect.recommendations || []).map((slug) => effectBySlug(slug)).filter(Boolean).slice(0, 2)
@@ -832,12 +844,13 @@
     let buttonText = "登录后生成"
     let disabled = false
     if (state.appUser) {
-      buttonText = uploaded < effect.input_image_count ? `还需上传 ${effect.input_image_count - uploaded} 张照片` : !enough ? "金币余额不足" : "确认并生成"
+      buttonText = uploaded < effect.input_image_count ? `还需上传 ${effect.input_image_count - uploaded} 张照片` : awaitingReview ? "等待素材审核" : !enough ? "金币余额不足" : "确认并生成"
       disabled = uploaded < effect.input_image_count
     }
+    if (awaitingReview) disabled = true
     if (uploading) { buttonText = "正在上传照片"; disabled = true }
     if (state.isSubmitting) { buttonText = "正在提交"; disabled = true }
-    return shell(`<section class="page page-enter"><div class="detail-hero">${surface(effect, category)}<div class="detail-shade"></div><div class="detail-bar"><button class="icon-button" data-route="home">${icons.back}</button><button class="energy-pill" data-route="wallet">✦ ${state.wallet ? state.wallet.balance : "--"}</button></div><div class="hero-copy"><div class="eyeline">${esc(effect.title_en)}</div><h1>${esc(effect.title_zh)}</h1><p>${esc(effect.description || "上传照片，由 AI 生成自然流畅的动态时刻。")}</p></div></div><div class="generator-panel"><div class="panel-head"><div><h2>上传你的照片</h2><p>需要 ${effect.input_image_count} 张 · 正面清晰 · 避免遮挡</p></div><span class="data-badge">${effect.input_image_count === 2 ? "双图生成" : "单图生成"}</span></div><div class="upload-grid${effect.input_image_count === 2 ? " two" : ""}">${uploadTiles}</div><div class="duration-wrap"><div class="field-label">选择时长 <span>实际金币价格</span></div><div class="duration-group">${variants}</div></div><div class="balance-line"><div><span>本次消耗</span><b>${variant?.coin_cost ?? "--"} ✦</b></div><div><span>剩余余额</span><b class="${state.appUser && !enough ? "insufficient" : ""}">${state.wallet ? state.wallet.balance : "登录后查看"} ${state.wallet ? "✦" : ""}</b></div><div><span>今日 / 并发可用</span><b>${state.wallet ? `${state.wallet.daily_remaining} / ${state.wallet.concurrent_remaining}` : "-- / --"}</b></div></div><button class="generate-button" data-generate ${disabled ? "disabled" : ""}>${buttonText}<small>${variant ? `${variant.coin_cost} ✦` : ""}</small></button></div>${recommendations ? `<div class="subsection"><div class="subsection-head"><h2>${esc(effect.recommendation_label || "同类推荐")}</h2><span>${recommendedEffects.length} 个效果</span></div><div class="recommend-grid">${recommendations}</div></div>` : ""}</section>`, "")
+    return shell(`<section class="page page-enter"><div class="detail-hero">${surface(effect, category)}<div class="detail-shade"></div><div class="detail-bar"><button class="icon-button" data-route="home">${icons.back}</button><button class="energy-pill" data-route="wallet">✦ ${state.wallet ? state.wallet.balance : "--"}</button></div><div class="hero-copy"><div class="eyeline">${esc(effect.title_en)}</div><h1>${esc(effect.title_zh)}</h1><p>${esc(effect.description || "上传照片，由 AI 生成自然流畅的动态时刻。")}</p></div></div><div class="generator-panel"><div class="panel-head"><div><h2>上传你的照片</h2><p>需要 ${effect.input_image_count} 张 · 正面清晰 · 避免遮挡</p></div><span class="data-badge">${effect.input_image_count === 2 ? "双图生成" : "单图生成"}</span></div><label class="upload-rights"><input type="checkbox" data-rights-confirmed ${state.rightsConfirmed ? "checked" : ""}><span>我有权使用这些素材；如含人物，已取得本人同意，并同意用于 AI 生成。</span></label><div class="upload-grid${effect.input_image_count === 2 ? " two" : ""}">${uploadTiles}</div>${state.uploadNotice ? `<p class="upload-review-note" role="status">${esc(state.uploadNotice)}</p>` : ""}${awaitingReview ? `<div class="upload-review-actions"><p role="status">素材审核完成后才能提交生成；页面刷新后可恢复本账号的照片。</p><button class="secondary-button" data-refresh-upload-reviews ${state.uploadReviewRefreshing ? "disabled" : ""}>${state.uploadReviewRefreshing ? "正在查询…" : "刷新素材审核状态"}</button></div>` : ""}<div class="duration-wrap"><div class="field-label">选择时长 <span>实际金币价格</span></div><div class="duration-group">${variants}</div></div><div class="balance-line"><div><span>本次消耗</span><b>${variant?.coin_cost ?? "--"} ✦</b></div><div><span>剩余余额</span><b class="${state.appUser && !enough ? "insufficient" : ""}">${state.wallet ? state.wallet.balance : "登录后查看"} ${state.wallet ? "✦" : ""}</b></div><div><span>今日 / 并发可用</span><b>${state.wallet ? `${state.wallet.daily_remaining} / ${state.wallet.concurrent_remaining}` : "-- / --"}</b></div></div><button class="generate-button" data-generate ${disabled ? "disabled" : ""}>${buttonText}<small>${variant ? `${variant.coin_cost} ✦` : ""}</small></button></div>${recommendations ? `<div class="subsection"><div class="subsection-head"><h2>${esc(effect.recommendation_label || "同类推荐")}</h2><span>${recommendedEffects.length} 个效果</span></div><div class="recommend-grid">${recommendations}</div></div>` : ""}</section>`, "")
   }
 
   function taskVisual(task) {
@@ -1066,25 +1079,113 @@
     }
   }
 
+  function uploadStoreKey(owner = state.appUser?.id, slug = state.uploadEffectSlug) {
+    return owner && slug ? `vireal-review-uploads:${owner}:${slug}` : ""
+  }
+
+  function rememberUploads() {
+    const key = uploadStoreKey()
+    if (!key) return
+    const entries = state.uploads.map((item) => item?.id ? { id: item.id, expires_at: item.expires_at } : null)
+    if (entries.some(Boolean)) sessionStorage.setItem(key, JSON.stringify(entries))
+    else sessionStorage.removeItem(key)
+  }
+
+  async function restoreUploads(slug) {
+    const owner = state.appUser?.id
+    const key = uploadStoreKey(owner, slug)
+    if (!key) return
+    let saved
+    try { saved = JSON.parse(sessionStorage.getItem(key) || "[]") } catch (_) { saved = [] }
+    if (!Array.isArray(saved)) return
+    let hadError = false
+    for (let index = 0; index < saved.length; index++) {
+      const entry = saved[index]
+      if (!entry?.id || state.uploads[index]) continue
+      try {
+        const upload = await parseResponse(await authFetch(`/api/v1/app/uploads/${encodeURIComponent(entry.id)}`))
+        if (upload.review_status === "rejected" || upload.review_status === "expired" || Date.parse(upload.expires_at) <= Date.now()) {
+          state.uploadNotice = "之前的照片未通过审核或已过期，请重新上传。"
+          continue
+        }
+        const response = await authFetch(`/api/v1/app/uploads/${encodeURIComponent(entry.id)}/content`)
+        if (!response.ok || !response.headers.get("content-type")?.startsWith("image/")) throw new Error("Image preview unavailable")
+        const preview = URL.createObjectURL(await response.blob())
+        if (state.appUser?.id !== owner || state.uploadEffectSlug !== slug || state.uploads[index]) { URL.revokeObjectURL(preview); continue }
+        state.uploads[index] = { ...upload, preview }
+      } catch (_) {
+        hadError = true
+        state.uploadNotice = "照片状态暂时无法恢复，请稍后刷新页面。"
+      }
+    }
+    if (state.appUser?.id !== owner || state.uploadEffectSlug !== slug) return
+    if (!hadError) rememberUploads()
+    render()
+  }
+
+  function enterEffect(slug) {
+    if (!state.appUser || !slug || state.uploadEffectSlug === slug) return
+    state.uploads.forEach((item) => item?.preview && URL.revokeObjectURL(item.preview))
+    state.uploads = []
+    state.uploadEffectSlug = slug
+    state.uploadNotice = ""
+    state.rightsConfirmed = false
+    void restoreUploads(slug)
+  }
+
+  async function refreshUploadReviews() {
+    if (state.uploadReviewRefreshing || !state.appUser) return
+    const owner = state.appUser.id
+    const slug = state.uploadEffectSlug
+    state.uploadReviewRefreshing = true
+    try {
+      let changed = false
+      for (let index = 0; index < state.uploads.length; index++) {
+        const entry = state.uploads[index]
+        if (!entry?.id || entry.review_status !== "pending") continue
+        const upload = await parseResponse(await authFetch(`/api/v1/app/uploads/${encodeURIComponent(entry.id)}`))
+        if (state.appUser?.id !== owner || state.uploadEffectSlug !== slug || state.uploads[index]?.id !== entry.id) return
+        if (upload.review_status === "rejected" || upload.review_status === "expired") {
+          if (entry.preview) URL.revokeObjectURL(entry.preview)
+          state.uploads[index] = null
+          state.uploadNotice = "照片未通过审核或已过期，请更换素材。"
+        } else state.uploads[index] = { ...entry, ...upload }
+        changed = true
+      }
+      if (changed) rememberUploads()
+    } catch (error) {
+      toast(`素材审核状态暂时无法更新：${errorDetail(error)}`, true)
+    } finally {
+      state.uploadReviewRefreshing = false
+      render()
+    }
+  }
+
   async function uploadImage(index, file) {
     if (!uploadsAllowed()) return toast(paymentText("上传暂未开放", "Uploads are unavailable"), true)
     if (paymentOnlyRestricted() || accountSetupRestricted()) return
     if (generationAcceptanceRestricted() && (!generationAcceptanceAllowed() || index !== 0 || !selectedVariant(effectBySlug(route().params.get("video")) || allEffects()[0]))) return
     if (!requireAuth(location.hash)) return
     if (state.uploads.some((entry) => entry?.pending)) return
+    if (!state.rightsConfirmed) return toast("请先确认你有权使用素材，并已取得相关人物同意", true)
     if (!file?.type.startsWith("image/")) return toast("请选择 JPG、PNG 或 WebP 图片", true)
+    const previousPreview = state.uploads[index]?.preview
     const preview = URL.createObjectURL(file)
     state.uploads[index] = { preview, pending: true }
     render()
     const body = new FormData()
     body.append("file", file)
+    body.append("rights_confirmed", "true")
     try {
       const payload = await parseResponse(await authFetch("/api/v1/app/uploads/images", { method: "POST", body }))
+      if (previousPreview) URL.revokeObjectURL(previousPreview)
       state.uploads[index] = { ...payload, preview }
-      toast(`照片 ${index + 1} 上传成功`)
+      rememberUploads()
+      toast(payload.review_status === "pending" ? `照片 ${index + 1} 已上传，等待素材审核` : `照片 ${index + 1} 上传成功`)
     } catch (error) {
       URL.revokeObjectURL(preview)
       state.uploads[index] = null
+      rememberUploads()
       toast(`上传失败：${errorDetail(error)}`, true)
     }
     render()
@@ -1105,6 +1206,7 @@
     const effect = effectBySlug(current.params.get("video")) || allEffects()[0]
     const variant = selectedVariant(effect)
     if (!effect || !variant) return
+    if (state.uploads.some((item) => item?.review_status === "pending")) return toast("请等待素材审核完成", true)
     document.getElementById("overlayRoot").innerHTML = ""
     const uploadIds = state.uploads.slice(0, effect.input_image_count).map((item) => item?.id).filter(Boolean)
     const body = JSON.stringify({ effect_id: effect.id, variant_id: variant.id, upload_ids: uploadIds })
@@ -1128,6 +1230,7 @@
       state.currentTask = task
       state.uploads.forEach((item) => item?.preview && URL.revokeObjectURL(item.preview))
       state.uploads = []
+      rememberUploads()
       await Promise.all([loadWallet(false), loadTasks(false), loadCommerce(false)])
       navigate("generation", { id: task.id })
       startPolling(task.id)
@@ -1350,8 +1453,6 @@
     if (effectButton) {
       const effect = effectBySlug(effectButton.dataset.effect)
       if (!effect) return
-      state.uploads.forEach((item) => item?.preview && URL.revokeObjectURL(item.preview))
-      state.uploads = []
       navigate("generate", { category: effect.category_slug, video: effect.slug })
       return
     }
@@ -1369,9 +1470,11 @@
       const index = Number(remove.dataset.removeUpload)
       if (state.uploads[index]?.preview) URL.revokeObjectURL(state.uploads[index].preview)
       state.uploads[index] = null
+      rememberUploads()
       render()
       return
     }
+    if (event.target.closest("[data-refresh-upload-reviews]")) { void refreshUploadReviews(); return }
     if (event.target.closest("[data-generate]")) {
       if (!generationAllowed()) return toast(paymentText("生成暂未开放", "Generation is unavailable"), true)
       if (generationAcceptanceRestricted() && !generationAcceptanceAllowed()) return
@@ -1380,6 +1483,7 @@
       const variant = selectedVariant(effect)
       if (!variant) return
       if (state.uploads.filter((item) => item?.id).length < effect.input_image_count) return toast("请先完成图片上传", true)
+      if (state.uploads.some((item) => item?.review_status === "pending")) return toast("请等待素材审核完成", true)
       if (!state.wallet || state.wallet.balance < variant.coin_cost) return navigate("wallet")
       confirmGeneration(effect, variant)
       return
@@ -1420,6 +1524,7 @@
   })
 
   document.addEventListener("change", (event) => {
+    if (event.target.matches("[data-rights-confirmed]")) { state.rightsConfirmed = event.target.checked; return }
     const input = event.target.closest("[data-upload-index]")
     if (input) void uploadImage(Number(input.dataset.uploadIndex), input.files?.[0])
   })
@@ -1436,6 +1541,7 @@
     if (current.name !== "wallet") clearTimeout(state.paymentPolling)
     if (current.name === "works") void loadTasks(false).then(render)
     else if (current.name === "wallet") void refreshPayments()
+    else if (current.name === "generate") enterEffect(current.params.get("video"))
     else if (current.name === "generation" && current.params.get("id")) startPolling(current.params.get("id"))
     render()
   })

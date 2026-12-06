@@ -135,7 +135,7 @@ def acceptance(db, internal, monkeypatch):  # noqa: F811
         reason="isolated fixture only",
     )
     db.commit()
-    yield clerk, user_id, effect.id, variant.id, provider
+    yield clerk, user_id, effect.id, variant.id, provider, db
     db.rollback()
     db.execute(delete(AppVideoTaskWebhookEvent))
     db.execute(delete(AppVideoTask))
@@ -152,6 +152,7 @@ def upload(client, *, headers=None):
     return client.post(
         UPLOAD,
         headers=headers or proof(UPLOAD),
+        data={"rights_confirmed": "true"},
         files={"file": ("qa.png", PNG_BYTES, "image/png")},
     )
 
@@ -159,6 +160,13 @@ def upload(client, *, headers=None):
 def task_body(client, acceptance):
     uploaded = upload(client)
     assert uploaded.status_code == 200, uploaded.text
+    # These tests exercise generation acceptance after the separate source review.
+    review_session = acceptance[5]
+    source = review_session.get(AppUpload, uuid.UUID(uploaded.json()["id"]))
+    assert source is not None
+    source.review_status = "approved"
+    review_session.add(source)
+    review_session.commit()
     return {
         "effect_id": str(acceptance[2]),
         "variant_id": str(acceptance[3]),

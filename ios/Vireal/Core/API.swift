@@ -59,6 +59,7 @@ struct APILog {
     func initializeSession() async throws -> AppSession
     func wallet() async throws -> Wallet
     func upload(_ jpeg: Data) async throws -> UploadedImage
+    func uploadStatus(id: String) async throws -> UploadedImage
     func createTask(_ request: GenerationRequest, key: String) async throws -> VideoTask
     func tasks(skip: Int) async throws -> TaskPage
     func task(id: String) async throws -> VideoTask
@@ -179,10 +180,11 @@ final class APIRedirectPolicy: NSObject, URLSessionTaskDelegate, Sendable {
     func upload(_ jpeg: Data) async throws -> UploadedImage {
         guard jpeg.count <= 5 * 1024 * 1024 else { throw ClientError.photoTooLarge }
         let boundary = "Vireal-" + UUID().uuidString
-        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8)
+        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"rights_confirmed\"\r\n\r\ntrue\r\n--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8)
         body.append(jpeg); body.append(Data("\r\n--\(boundary)--\r\n".utf8))
         return try JSONCoding.decoder().decode(UploadedImage.self, from: await data("uploads/images", method: "POST", body: body, contentType: "multipart/form-data; boundary=\(boundary)"))
     }
+    func uploadStatus(id: String) async throws -> UploadedImage { try await get("uploads/\(id)") }
     func createTask(_ request: GenerationRequest, key: String) async throws -> VideoTask {
         let body = try JSONCoding.encoder().encode(request)
         return try JSONCoding.decoder().decode(VideoTask.self, from: await data("video-tasks", method: "POST", body: body, key: key))

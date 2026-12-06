@@ -196,24 +196,35 @@ def _get_owned_uploads(
     current_app_user: CurrentAppUser,
     upload_ids: list[uuid.UUID],
 ) -> list[AppUpload]:
+    if len(set(upload_ids)) != len(upload_ids):
+        raise HTTPException(422, "Each input image must be distinct")
     uploads = list(
         session.exec(
-            select(AppUpload).where(
+            select(AppUpload)
+            .where(
                 col(AppUpload.id).in_(upload_ids),
                 AppUpload.app_user_id == current_app_user.id,
                 AppUpload.status == "active",
                 AppUpload.expires_at > datetime.now(UTC),
             )
+            .with_for_update()
         ).all()
     )
     uploads_by_id = {upload.id: upload for upload in uploads}
     try:
-        return [uploads_by_id[upload_id] for upload_id in upload_ids]
+        ordered = [uploads_by_id[upload_id] for upload_id in upload_ids]
     except KeyError as exc:
         raise HTTPException(
             status_code=400,
             detail="Every upload must exist, belong to the current user, and be active",
         ) from exc
+    if any(upload.review_status != "approved" for upload in ordered):
+        raise HTTPException(409, "Input image is awaiting content review")
+    if settings.ENVIRONMENT != "local" and any(
+        not upload.rights_confirmed for upload in ordered
+    ):
+        raise HTTPException(409, "Input image rights confirmation is missing")
+    return ordered
 
 
 def _get_task_for_user(

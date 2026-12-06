@@ -149,10 +149,23 @@ import UniformTypeIdentifiers
                 if let block = state.creationBlock(cost: variant.coinCost) { throw ClientError.backend(403, block) }
                 for index in photos.indices {
                     guard epoch == state.generation, owner == state.user?.id else { throw ClientError.sessionChanged }
+                    if let existing = uploads[index], existing.reviewStatus == "pending", existing.expiresAt > Date() {
+                        uploads[index] = try await state.api.uploadStatus(id: existing.id)
+                    }
                     if uploads[index]?.expiresAt ?? .distantPast <= Date() {
                         guard let jpeg = photos[index] else { throw ClientError.invalidMedia }
                         uploads[index] = try await state.api.upload(jpeg)
                     }
+                }
+                if uploads.contains(where: { $0?.reviewStatus == "pending" }) {
+                    throw ClientError.backend(409, "照片正在审核，请稍后在此页重试生成。")
+                }
+                if uploads.contains(where: { ["rejected", "expired"].contains($0?.reviewStatus ?? "") }) {
+                    for index in uploads.indices where ["rejected", "expired"].contains(uploads[index]?.reviewStatus ?? "") {
+                        uploads[index] = nil
+                        photos[index] = nil
+                    }
+                    throw ClientError.backend(409, "照片未通过审核或已过期，请更换照片。")
                 }
                 guard let owner, owner == state.user?.id, epoch == state.generation,
                       uploads.allSatisfy({ ($0?.expiresAt ?? .distantPast) > Date() }) else { throw ClientError.sessionChanged }

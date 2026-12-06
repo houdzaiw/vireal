@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     admin_app,
     admin_catalog,
+    admin_uploads,
     admin_video_reports,
     admin_video_tasks,
     app_auth,
@@ -49,6 +50,7 @@ api_router.include_router(app_video_tasks.router)
 api_router.include_router(app_wallet.router)
 api_router.include_router(admin_app.router)
 api_router.include_router(admin_catalog.router)
+api_router.include_router(admin_uploads.router)
 api_router.include_router(admin_video_reports.router)
 api_router.include_router(admin_video_tasks.router)
 api_router.include_router(payment_webhooks.router)

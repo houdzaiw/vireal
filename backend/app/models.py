@@ -264,7 +264,18 @@ class AppUpload(SQLModel, table=True):
     object_key: str = Field(max_length=2048)
     content_type: str = Field(max_length=100)
     size: int
+    rights_confirmed: bool = Field(default=False)
     status: str = Field(default="active", max_length=20, index=True)
+    # Existing uploads remain approved; hosted uploads require a new review.
+    review_status: str = Field(default="approved", max_length=20, index=True)
+    reviewed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    reviewed_by_admin_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    review_note: str | None = Field(default=None, max_length=500)
     created_at: datetime | None = Field(
         default_factory=get_datetime_utc,
         sa_type=DateTime(timezone=True),  # type: ignore
@@ -280,6 +291,7 @@ class AppUploadPublic(SQLModel):
     content_type: str
     size: int
     expires_at: datetime
+    review_status: Literal["approved", "pending", "rejected", "expired"] = "approved"
 
 
 class AppVideoTask(SQLModel, table=True):

@@ -629,6 +629,7 @@ def test_invitation_removal_during_storage_io_cleans_own_upload(
     response = client.post(
         path,
         headers=headers(token, path),
+        data={"rights_confirmed": "true"},
         files={"file": ("test.png", b"synthetic", "image/png")},
     )
     assert response.status_code == 403, response.text

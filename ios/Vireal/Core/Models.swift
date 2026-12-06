@@ -77,7 +77,11 @@ struct Availability: Decodable, Sendable {
         return regionAllowed
     }
 }
-struct UploadedImage: Codable, Sendable { let id: String; let expiresAt: Date }
+struct UploadedImage: Codable, Sendable {
+    let id: String
+    let expiresAt: Date
+    var reviewStatus: String? = nil
+}
 struct TaskPage: Decodable, Sendable { let data: [VideoTask]; let count: Int }
 struct VideoTask: Decodable, Sendable {
     let id: String

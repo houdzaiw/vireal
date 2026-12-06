@@ -37,10 +37,11 @@ repos:
 
       - id: local-biome-check
         name: biome check
-        entry: npm run lint
+        entry: bun run --filter frontend lint
         language: system
         types: [text]
         files: ^frontend/
+        pass_filenames: false
 
       - id: local-ruff-check
         name: ruff check

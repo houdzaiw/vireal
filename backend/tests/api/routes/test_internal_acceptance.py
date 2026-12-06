@@ -17,6 +17,7 @@ from app.models import (
     AppEffectCategory,
     AppEffectVariant,
     AppOrder,
+    AppUpload,
     AppUser,
     AppUserIdentity,
     AppUserSession,
@@ -95,7 +96,10 @@ def cn(headers, path, method="POST"):
 
 def upload(client, headers):
     return client.post(
-        UPLOAD, headers=headers, files={"file": ("qa.png", PNG_BYTES, "image/png")}
+        UPLOAD,
+        headers=headers,
+        data={"rights_confirmed": "true"},
+        files={"file": ("qa.png", PNG_BYTES, "image/png")},
     )
 
 
@@ -279,6 +283,12 @@ def test_internal_generation_still_requires_credits_without_provider_submission(
     db.commit()
     monkeypatch.setattr(settings, "APP_LAUNCH_EFFECT_SLUGS", [slug])
     uploaded = upload(client, cn(headers, UPLOAD)).json()
+    # Isolate credit validation from the separate source photo review gate.
+    reviewed_upload = db.get(AppUpload, uuid.UUID(uploaded["id"]))
+    assert reviewed_upload is not None
+    reviewed_upload.review_status = "approved"
+    db.add(reviewed_upload)
+    db.commit()
     monkeypatch.setattr(settings, "REPLICATE_ENABLED", True)
     monkeypatch.setattr(settings, "REPLICATE_POC_MAX_SUBMISSIONS", 0)
     monkeypatch.setattr(settings, "APP_VIDEO_SUBMISSIONS_ENABLED", True)
