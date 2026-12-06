@@ -2,12 +2,14 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
+from app.api import deps
 from app.api.routes import admin_uploads, app_video_tasks
 from app.core.config import settings
 from app.models import AppUpload, AppUser
@@ -24,6 +26,19 @@ class ReviewStorage:
 
     def delete_object(self, object_key: str) -> None:
         self.deleted.append(object_key)
+
+
+def _hosted_access(
+    monkeypatch: pytest.MonkeyPatch, headers: dict[str, str]
+) -> dict[str, str]:
+    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
+    monkeypatch.setattr(settings, "CLOUDFLARE_ACCESS_REQUIRED", True)
+    monkeypatch.setattr(
+        deps,
+        "get_cloudflare_access_verifier",
+        lambda: SimpleNamespace(verify=lambda _token: None),
+    )
+    return {**headers, "Cf-Access-Jwt-Assertion": "synthetic-review-access"}
 
 
 def _pending(
@@ -56,7 +71,7 @@ def test_pending_image_needs_review_and_owner_only_preview(
     other_headers, _ = app_authentication_headers(client=client)
     storage = ReviewStorage()
     monkeypatch.setattr(admin_uploads, "get_image_storage", lambda: storage)
-    monkeypatch.setattr(app_video_tasks.settings, "ENVIRONMENT", "staging")
+    admin_headers = _hosted_access(monkeypatch, superuser_token_headers)
     with pytest.raises(HTTPException) as blocked:
         app_video_tasks._get_owned_uploads(
             session=db,
@@ -70,9 +85,10 @@ def test_pending_image_needs_review_and_owner_only_preview(
     assert client.get(base, headers=other_headers).status_code == 404
     admin_base = f"{settings.API_V1_STR}/admin/app/uploads"
     assert client.get(admin_base, headers=owner_headers).status_code in (401, 403, 404)
-    assert client.get(admin_base, headers=superuser_token_headers).json()["count"] >= 1
+    assert client.get(admin_base, headers=superuser_token_headers).status_code == 403
+    assert client.get(admin_base, headers=admin_headers).json()["count"] >= 1
     preview = client.get(
-        f"{admin_base}/{upload.id}/review-image", headers=superuser_token_headers
+        f"{admin_base}/{upload.id}/review-image", headers=admin_headers
     )
     assert preview.status_code == 200
     assert preview.headers["cache-control"] == "private, no-store"
@@ -83,7 +99,7 @@ def test_pending_image_needs_review_and_owner_only_preview(
     }
     approved = client.post(
         f"{admin_base}/{upload.id}/content-review",
-        headers=superuser_token_headers,
+        headers=admin_headers,
         json=body,
     )
     assert approved.status_code == 200
@@ -91,7 +107,7 @@ def test_pending_image_needs_review_and_owner_only_preview(
     assert (
         client.post(
             f"{admin_base}/{upload.id}/content-review",
-            headers=superuser_token_headers,
+            headers=admin_headers,
             json=body,
         ).status_code
         == 200
@@ -108,19 +124,17 @@ def test_rejection_deletes_source_and_unconfirmed_rights_cannot_be_approved(
     upload, owner_headers = _pending(db, client, rights=False)
     storage = ReviewStorage()
     monkeypatch.setattr(admin_uploads, "get_image_storage", lambda: storage)
-    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
+    admin_headers = _hosted_access(monkeypatch, superuser_token_headers)
     path = f"{settings.API_V1_STR}/admin/app/uploads/{upload.id}/content-review"
     body = {
         "decision": "approve",
         "reason": "Reviewed source image",
         "idempotency_key": f"qa-{uuid.uuid4()}",
     }
-    assert (
-        client.post(path, headers=superuser_token_headers, json=body).status_code == 409
-    )
+    assert client.post(path, headers=admin_headers, json=body).status_code == 409
     body["decision"] = "reject"
     body["idempotency_key"] = f"qa-{uuid.uuid4()}"
-    rejected = client.post(path, headers=superuser_token_headers, json=body)
+    rejected = client.post(path, headers=admin_headers, json=body)
     assert rejected.status_code == 200
     assert rejected.json()["review_status"] == "rejected"
     assert storage.deleted == [upload.object_key]
@@ -131,3 +145,17 @@ def test_rejection_deletes_source_and_unconfirmed_rights_cannot_be_approved(
         ).status_code
         == 410
     )
+
+
+def test_hosted_review_fails_closed_without_access_configuration(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
+    monkeypatch.setattr(settings, "CLOUDFLARE_ACCESS_REQUIRED", False)
+    response = client.get(
+        f"{settings.API_V1_STR}/admin/app/uploads", headers=superuser_token_headers
+    )
+    assert response.status_code == 503
+    assert "Cloudflare Access" in response.text

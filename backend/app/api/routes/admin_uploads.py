@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy import func
 from sqlmodel import Field, SQLModel, col, select
@@ -20,11 +20,18 @@ from app.core.config import settings
 from app.models import AppAdminOperationLog, AppUpload, User
 from app.services.storage import ImageStorageError, get_image_storage
 
+
+def require_upload_review_access(request: Request) -> None:
+    if settings.ENVIRONMENT != "local" and not settings.CLOUDFLARE_ACCESS_REQUIRED:
+        raise HTTPException(503, "Source image review requires Cloudflare Access")
+    require_cloudflare_access(request)
+
+
 router = APIRouter(
     prefix="/admin/app/uploads",
     tags=["admin upload reviews"],
     dependencies=[
-        Depends(require_cloudflare_access),
+        Depends(require_upload_review_access),
         Depends(get_current_active_superuser),
     ],
 )
