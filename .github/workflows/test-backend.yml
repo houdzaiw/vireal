@@ -33,7 +33,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          uv run --project backend --no-sync python -I -B tools/ci/test_video_ai_label.py
+          uv run --project backend python -I -B tools/ci/test_video_ai_label.py
       - name: Test owner tools using public synthetic inputs only
         run: uv run python -I -B ../tools/operations/test_local_tools.py
         working-directory: backend

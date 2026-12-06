@@ -463,6 +463,24 @@ export type AdminVideoTaskAction = {
 };
 
 /**
+ * AdminVideoTaskContentReview
+ */
+export type AdminVideoTaskContentReview = {
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Idempotency Key
+     */
+    idempotency_key: string;
+    /**
+     * Decision
+     */
+    decision: 'approve' | 'reject';
+};
+
+/**
  * AdminVideoTaskPublic
  */
 export type AdminVideoTaskPublic = {
@@ -498,6 +516,10 @@ export type AdminVideoTaskPublic = {
      * Status
      */
     status: string;
+    /**
+     * Delivery Review Status
+     */
+    delivery_review_status: string;
     /**
      * Duration
      */
@@ -1912,6 +1934,10 @@ export type AppVideoTaskPublic = {
      */
     playback_url_expires_at?: string | null;
     /**
+     * Content Review Status
+     */
+    content_review_status?: 'available' | 'pending' | 'dismissed' | 'removed' | 'rejected' | 'expired';
+    /**
      * Coin Refunded At
      */
     coin_refunded_at?: string | null;
@@ -1970,6 +1996,50 @@ export type AppVideoTaskQuotaPublic = {
      * Global Real Remaining
      */
     global_real_remaining?: number;
+};
+
+/**
+ * AppVideoTaskReportCreate
+ */
+export type AppVideoTaskReportCreate = {
+    /**
+     * Reason
+     */
+    reason: 'unsafe' | 'identity' | 'copyright' | 'other';
+    /**
+     * Details
+     */
+    details?: string | null;
+};
+
+/**
+ * AppVideoTaskReportPublic
+ */
+export type AppVideoTaskReportPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Video Task Id
+     */
+    video_task_id: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Status
+     */
+    status: 'open' | 'dismissed' | 'removed';
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Resolved At
+     */
+    resolved_at?: string | null;
 };
 
 /**
@@ -2590,6 +2660,80 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * VideoReportAdminPublic
+ */
+export type VideoReportAdminPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Video Task Id
+     */
+    video_task_id: string;
+    /**
+     * Reporter App User Id
+     */
+    reporter_app_user_id: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Details
+     */
+    details: string | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Resolution Note
+     */
+    resolution_note: string | null;
+    /**
+     * Reviewed By Admin Id
+     */
+    reviewed_by_admin_id: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Resolved At
+     */
+    resolved_at: string | null;
+};
+
+/**
+ * VideoReportResolve
+ */
+export type VideoReportResolve = {
+    /**
+     * Decision
+     */
+    decision: 'dismiss' | 'remove';
+    /**
+     * Note
+     */
+    note: string;
+};
+
+/**
+ * VideoReportsAdminPublic
+ */
+export type VideoReportsAdminPublic = {
+    /**
+     * Data
+     */
+    data: Array<VideoReportAdminPublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 export type loginLoginAccessTokenData = {
@@ -4044,6 +4188,36 @@ export type appVideoTasksReadVideoTaskResponses = {
 
 export type appVideoTasksReadVideoTaskResponse = appVideoTasksReadVideoTaskResponses[keyof appVideoTasksReadVideoTaskResponses];
 
+export type appVideoTasksReportVideoTaskData = {
+    body: AppVideoTaskReportCreate;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/app/video-tasks/{task_id}/report';
+};
+
+export type appVideoTasksReportVideoTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type appVideoTasksReportVideoTaskError = appVideoTasksReportVideoTaskErrors[keyof appVideoTasksReportVideoTaskErrors];
+
+export type appVideoTasksReportVideoTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppVideoTaskReportPublic;
+};
+
+export type appVideoTasksReportVideoTaskResponse = appVideoTasksReportVideoTaskResponses[keyof appVideoTasksReportVideoTaskResponses];
+
 export type appVideoTasksDownloadVideoTaskData = {
     body?: never;
     path: {
@@ -5220,6 +5394,74 @@ export type adminEffectCatalogAdjustUserCoinsResponses = {
 
 export type adminEffectCatalogAdjustUserCoinsResponse = adminEffectCatalogAdjustUserCoinsResponses[keyof adminEffectCatalogAdjustUserCoinsResponses];
 
+export type adminVideoReportsListVideoReportsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: 'open' | 'dismissed' | 'removed' | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/admin/app/video-reports';
+};
+
+export type adminVideoReportsListVideoReportsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminVideoReportsListVideoReportsError = adminVideoReportsListVideoReportsErrors[keyof adminVideoReportsListVideoReportsErrors];
+
+export type adminVideoReportsListVideoReportsResponses = {
+    /**
+     * Successful Response
+     */
+    200: VideoReportsAdminPublic;
+};
+
+export type adminVideoReportsListVideoReportsResponse = adminVideoReportsListVideoReportsResponses[keyof adminVideoReportsListVideoReportsResponses];
+
+export type adminVideoReportsResolveVideoReportData = {
+    body: VideoReportResolve;
+    path: {
+        /**
+         * Report Id
+         */
+        report_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/video-reports/{report_id}/resolve';
+};
+
+export type adminVideoReportsResolveVideoReportErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminVideoReportsResolveVideoReportError = adminVideoReportsResolveVideoReportErrors[keyof adminVideoReportsResolveVideoReportErrors];
+
+export type adminVideoReportsResolveVideoReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: VideoReportAdminPublic;
+};
+
+export type adminVideoReportsResolveVideoReportResponse = adminVideoReportsResolveVideoReportResponses[keyof adminVideoReportsResolveVideoReportResponses];
+
 export type adminVideoTasksReadVideoTasksData = {
     body?: never;
     path?: never;
@@ -5295,6 +5537,64 @@ export type adminVideoTasksReadVideoTaskResponses = {
 };
 
 export type adminVideoTasksReadVideoTaskResponse = adminVideoTasksReadVideoTaskResponses[keyof adminVideoTasksReadVideoTaskResponses];
+
+export type adminVideoTasksReadVideoForReviewData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/video-tasks/{task_id}/review-video';
+};
+
+export type adminVideoTasksReadVideoForReviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminVideoTasksReadVideoForReviewError = adminVideoTasksReadVideoForReviewErrors[keyof adminVideoTasksReadVideoForReviewErrors];
+
+export type adminVideoTasksReadVideoForReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type adminVideoTasksReviewVideoDeliveryData = {
+    body: AdminVideoTaskContentReview;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/video-tasks/{task_id}/content-review';
+};
+
+export type adminVideoTasksReviewVideoDeliveryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminVideoTasksReviewVideoDeliveryError = adminVideoTasksReviewVideoDeliveryErrors[keyof adminVideoTasksReviewVideoDeliveryErrors];
+
+export type adminVideoTasksReviewVideoDeliveryResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminVideoTaskPublic;
+};
+
+export type adminVideoTasksReviewVideoDeliveryResponse = adminVideoTasksReviewVideoDeliveryResponses[keyof adminVideoTasksReviewVideoDeliveryResponses];
 
 export type adminVideoTasksReconcileVideoTaskData = {
     body: AdminVideoTaskAction;

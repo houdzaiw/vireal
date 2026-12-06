@@ -121,7 +121,10 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
 
         class UndoPilot(ast.NodeTransformer):
             def visit_AnnAssign(self, node):
-                if isinstance(node.target, ast.Name) and node.target.id == "APP_LAUNCH_EFFECT_SLUGS":
+                if (
+                    isinstance(node.target, ast.Name)
+                    and node.target.id == "APP_LAUNCH_EFFECT_SLUGS"
+                ):
                     checker.assertEqual(ast.literal_eval(node.value), ["dance-1"])
                     node.value = ast.parse('["dance-1", "romance-1"]', mode="eval").body
                     return node
@@ -286,24 +289,40 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                     )
                 elif name == "taskVisual":
                     # Preserve the accepted render path around the AI label and report hold.
-                    candidate = candidate.replace(
-                        '<div class="ai-video-wrap"><video', '<video', 1
-                    ).replace(
-                        '</video><span class="ai-video-badge">AI生成</span></div>',
-                        '</video>',
-                        1,
-                    ).replace(
-                        '    if (task?.content_review_status === "pending") return `<div class="status-visual"><div class="status-center"><div><span class="status-symbol failed">${icons.warning}</span><h2>作品审核中</h2><p>作品正在等待审核；如已提交举报，也会在此状态下处理。审核完成前暂不可播放或下载。</p></div></div></div>`\n',
-                        '',
-                        1,
+                    candidate = (
+                        candidate.replace(
+                            '<div class="ai-video-wrap"><video', "<video", 1
+                        )
+                        .replace(
+                            '</video><span class="ai-video-badge">AI生成</span></div>',
+                            "</video>",
+                            1,
+                        )
+                        .replace(
+                            '    if (task?.content_review_status === "pending") return `<div class="status-visual"><div class="status-center"><div><span class="status-symbol failed">${icons.warning}</span><h2>作品审核中</h2><p>作品正在等待审核；如已提交举报，也会在此状态下处理。审核完成前暂不可播放或下载。</p></div></div></div>`\n',
+                            "",
+                            1,
+                        )
                     )
                 elif name == "taskDelivery":
-                    candidate = candidate.replace('</div>${taskReportControls(task)}`', '</div>`', 1)
+                    candidate = candidate.replace(
+                        "</div>${taskReportControls(task)}`", "</div>`", 1
+                    )
                 elif name == "generationPage":
-                    candidate = candidate.replace("${reviewAwareStatusText(task)}", "${statusText(task.status)}", 1)
+                    candidate = candidate.replace(
+                        "${reviewAwareStatusText(task)}",
+                        "${statusText(task.status)}",
+                        1,
+                    )
                 elif name == "worksPage":
-                    candidate = candidate.replace("${reviewAwareStatusText(task)}", "${statusText(task.status)}", 1)
-                    candidate = candidate.replace(' && task.content_review_status !== "pending"', '', 1)
+                    candidate = candidate.replace(
+                        "${reviewAwareStatusText(task)}",
+                        "${statusText(task.status)}",
+                        1,
+                    )
+                    candidate = candidate.replace(
+                        ' && task.content_review_status !== "pending"', "", 1
+                    )
                 self.assertEqual(js_function(old, name), candidate)
 
     def test_legacy_order_route_only_adds_the_hosted_write_rejection(self):
@@ -561,6 +580,12 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "backend/app/api/routes/app_generations.py",
                 "backend/app/alembic/versions/6a9e4c2d1b7f_output_delivery_review.py",
                 "backend/app/services/coin_wallet.py",
+                # API review endpoints regenerate the checked-in frontend client;
+                # CI packaging fixes scope vendored text and generated assets.
+                "frontend/src/client/index.ts",
+                "frontend/src/client/sdk.gen.ts",
+                "frontend/src/client/types.gen.ts",
+                "pyproject.toml",
             },
         )
         for path in ("h5/bun.lock",):
