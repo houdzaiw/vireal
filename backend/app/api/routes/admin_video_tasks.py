@@ -221,7 +221,9 @@ def read_video_task(session: SessionDep, task_id: uuid.UUID) -> AdminVideoTaskPu
 
 @router.get("/{task_id}/review-video", response_class=StreamingResponse)
 def read_video_for_review(session: SessionDep, task_id: uuid.UUID) -> StreamingResponse:
-    task = _get_task(session, task_id)
+    task = session.get(AppVideoTask, task_id)
+    if task is None:
+        raise HTTPException(404, "Video task not found")
     if (
         task.status != "succeeded"
         or task.delivery_review_status != "pending"

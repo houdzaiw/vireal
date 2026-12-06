@@ -38,6 +38,7 @@ function task(overrides: Record<string, unknown> = {}) {
     provider: "replicate",
     provider_task_id: null,
     status: "submission_unknown",
+    delivery_review_status: "approved",
     duration: 5,
     coin_cost_snapshot: 12,
     coin_refunded_at: null,
@@ -163,6 +164,79 @@ test("reconciliation retries reuse the idempotency key and never create a genera
   expect(keys[0]).toBe(keys[1])
   expect(generationCalls).toBe(0)
 })
+
+for (const decision of ["approve", "reject"] as const) {
+  test(`pending output requires private preview and recorded ${decision} decision`, async ({
+    page,
+  }) => {
+    await mockAdmin(page)
+    const pending = task({
+      status: "succeeded",
+      delivery_review_status: "pending",
+    })
+    await page.route("**/api/v1/admin/app/video-tasks?**", (route) =>
+      route.fulfill({ json: { data: [pending], count: 1 } }),
+    )
+    await page.route(`**/api/v1/admin/app/video-tasks/${taskId}`, (route) =>
+      route.fulfill({ json: pending }),
+    )
+    let previews = 0
+    await page.route(
+      `**/api/v1/admin/app/video-tasks/${taskId}/review-video`,
+      (route) => {
+        expect(route.request().headers().authorization).toBe(
+          "Bearer qa-admin-token",
+        )
+        previews++
+        return route.fulfill({
+          contentType: "video/mp4",
+          body: Buffer.from("synthetic review preview"),
+        })
+      },
+    )
+    let decisions = 0
+    await page.route(
+      `**/api/v1/admin/app/video-tasks/${taskId}/content-review`,
+      (route) => {
+        const body = route.request().postDataJSON()
+        expect(body).toMatchObject({
+          decision,
+          reason: "Reviewed the synthetic output against policy",
+        })
+        expect(body.idempotency_key).toBeTruthy()
+        expect(body).not.toHaveProperty("delta")
+        expect(route.request().headers().authorization).toBe(
+          "Bearer qa-admin-token",
+        )
+        decisions++
+        return route.fulfill({
+          json: task({
+            delivery_review_status:
+              decision === "approve" ? "approved" : "rejected",
+          }),
+        })
+      },
+    )
+    await page.goto("/video-tasks")
+    await page.getByRole("button", { name: /dance-1/ }).click()
+    const action = page.getByRole("button", {
+      name: decision === "approve" ? "批准交付" : "拒绝并退点",
+    })
+    await expect(action).toBeDisabled()
+    await page
+      .getByLabel("操作原因（至少 5 字）")
+      .fill("Reviewed the synthetic output against policy")
+    await page.getByRole("button", { name: "加载私有预览" }).click()
+    await expect(page.getByLabel("待审核作品预览")).toBeVisible()
+    await expect(action).toBeDisabled()
+    await page
+      .getByRole("checkbox", { name: "我已核查此视频并记录审核原因。" })
+      .check()
+    await action.click()
+    await expect.poll(() => previews).toBe(1)
+    await expect.poll(() => decisions).toBe(1)
+  })
+}
 
 test("non-superuser cannot open task operations", async ({ page }) => {
   await mockAdmin(page, false)

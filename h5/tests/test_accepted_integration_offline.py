@@ -585,6 +585,8 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "frontend/src/client/index.ts",
                 "frontend/src/client/sdk.gen.ts",
                 "frontend/src/client/types.gen.ts",
+                "frontend/src/routes/_layout/video-tasks.tsx",
+                "frontend/tests/video-tasks.spec.ts",
                 "pyproject.toml",
             },
         )
