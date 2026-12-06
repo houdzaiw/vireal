@@ -64,9 +64,13 @@ import Photos
             stack.addArrangedSubview(Theme.button("保存到相册", primary: false, id: "task.save") { [weak self] in self?.useMedia(.save) })
             stack.addArrangedSubview(Theme.button("分享作品", primary: false, id: "task.share") { [weak self] in self?.useMedia(.share) })
             add("有效期至 \(task.expiresAt.formatted(date: .abbreviated, time: .shortened))，请及时保存。", style: .footnote, color: Theme.muted)
-        } else if task.status == "expired" || (task.status == "succeeded" && !task.isPlayable) { add("媒体保存期限已结束，无法播放、保存或分享。", color: .systemOrange) }
+        } else if task.contentReviewStatus == "pending" {
+            add("作品正在人工审核。请刷新原任务查看结果。", color: .systemOrange)
+        } else if task.status == "expired" || (task.status == "succeeded" && !task.isPlayable) {
+            add("媒体保存期限已结束，无法播放、保存或分享。", color: .systemOrange)
+        }
         stack.addArrangedSubview(Theme.button("刷新原任务", primary: false, id: "task.refresh") { [weak self] in self?.startPolling() })
-        if task.isTerminal {
+        if task.isTerminal && task.contentReviewStatus != "pending" {
             stack.addArrangedSubview(Theme.button("删除作品记录", primary: false, id: "task.delete") { [weak self] in self?.delete() })
         }
         add("任务编号 \(task.id)", style: .caption1, color: Theme.muted)

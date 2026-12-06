@@ -17,7 +17,7 @@ from sqlmodel import Session, col, select
 
 from app.core.config import settings
 from app.core.db import engine
-from app.models import AppUpload, AppVideoTask
+from app.models import AppCoinLedger, AppUpload, AppVideoTask
 from app.services.coin_wallet import refund_video_task
 from app.services.storage import ImageStorage, ImageStorageError, get_image_storage
 from app.services.video_task_reconciliation import lock_task, reconcile_video_tasks
@@ -486,6 +486,10 @@ def process_next_video_task(
             now = datetime.now(UTC)
             task.status = "succeeded"
             task.output_object_key = stored.object_key
+            task.delivery_review_status = "pending"
+            task.delivery_reviewed_at = None
+            task.delivery_reviewed_by_admin_id = None
+            task.delivery_review_note = None
             task.provider_output_url = None
             task.error = None
             task.worker_locked_at = None
@@ -544,6 +548,19 @@ def cleanup_expired_media(*, storage: ImageStorage | None = None) -> int:
             ).all()
         )
         for task in tasks:
+            if task.delivery_review_status == "pending" and task.coin_cost_snapshot:
+                debit = session.exec(
+                    select(AppCoinLedger).where(
+                        AppCoinLedger.task_id == task.id,
+                        AppCoinLedger.entry_type == "generation_debit",
+                    )
+                ).first()
+                if debit is None or debit.delta != -task.coin_cost_snapshot:
+                    logger.error(
+                        "Expired review needs verified debit before cleanup",
+                        extra={"video_task_id": str(task.id)},
+                    )
+                    continue
             if task.output_object_key:
                 try:
                     media_storage.delete_object(task.output_object_key)
@@ -553,7 +570,17 @@ def cleanup_expired_media(*, storage: ImageStorage | None = None) -> int:
                         extra={"video_task_id": str(task.id)},
                     )
                     continue
-            task.status = "expired"
+            if task.delivery_review_status == "pending":
+                refunded = refund_video_task(
+                    session=session,
+                    task=task,
+                    reason="作品审核超时，金币退回",
+                )
+                task.delivery_review_status = "expired"
+                task.status = "failed"
+                task.error = "作品审核超时，金币已退回" if refunded else "作品审核超时"
+            else:
+                task.status = "expired"
             task.output_object_key = None
             task.provider_output_url = None
             task.updated_at = now

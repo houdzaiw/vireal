@@ -123,6 +123,7 @@
   const mediaUrl = (path) => path ? new URL(path, `${API}/`).toString() : ""
   const formatDate = (value) => value ? new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value)) : ""
   const statusText = (status) => ({ submitting: "正在提交", pending: "排队中", running: "生成中", rendering_demo: "生成中", saving: "保存中", succeeded: "已完成", failed: "生成失败", canceled: "已取消", submission_unknown: "服务商确认中", expired: "作品已过期/删除" })[status] || status
+  const reviewAwareStatusText = (task) => ({ pending: "作品审核中", rejected: "未通过审核", expired: "审核超时" })[task?.content_review_status] || statusText(task?.status)
 
   function route() {
     if (!location.hash && invitationLanding) return { name: "controlled-register", params: new URLSearchParams() }
@@ -841,14 +842,16 @@
 
   function taskVisual(task) {
     if (task?.status === "succeeded" && task.playback_url) return `<div class="ai-video-wrap"><video class="task-video" data-task-video="${esc(task.id)}" controls playsinline preload="metadata" src="${esc(task.playback_url)}"></video><span class="ai-video-badge">AI生成</span></div>`
-    if (task?.content_review_status === "pending") return `<div class="status-visual"><div class="status-center"><div><span class="status-symbol failed">${icons.warning}</span><h2>作品审核中</h2><p>举报已收到。审核完成前，作品暂不可播放或下载。</p></div></div></div>`
+    if (task?.content_review_status === "pending") return `<div class="status-visual"><div class="status-center"><div><span class="status-symbol failed">${icons.warning}</span><h2>作品审核中</h2><p>作品正在等待审核；如已提交举报，也会在此状态下处理。审核完成前暂不可播放或下载。</p></div></div></div>`
     const failed = task && ["failed", "canceled", "expired"].includes(task.status)
     return `<div class="status-visual">${task?.effect_slug ? surface(effectBySlug(task.effect_slug), categoryFor(effectBySlug(task.effect_slug))) : ""}<div class="status-center">${failed ? `<div><span class="status-symbol failed">${icons.warning}</span><h2>${statusText(task.status)}</h2><p>${esc(task.error || "请查看任务记录，或联系客服核查。")}</p><p>${task.coin_refunded_at ? "金币已退回钱包" : task.status === "expired" ? "素材保留期已结束或作品已删除；这不代表发生退款。" : "金币结算以钱包流水为准"}</p></div>` : `<div><div class="status-spinner"></div><h2>${statusText(task?.status || "pending")}</h2><p>${task?.status === "submission_unknown" ? "正在核对服务商状态，确认前不会自动退款，避免重复补偿。" : "生成将在后台继续，可以先去浏览其他效果。"}</p><div class="progress-track"><i></i></div></div>`}</div></div>`
   }
 
   function taskReportControls(task) {
-    if (task.content_review_status === "pending") return '<p class="video-report-note" role="status">作品正在人工审核。审核结果会显示在此页面。</p>'
+    if (task.content_review_status === "pending") return '<p class="video-report-note" role="status">作品正在人工审核。请点击“刷新任务状态”查看审核结果。</p>'
     if (task.content_review_status === "removed") return '<p class="video-report-note" role="status">作品已下架。涉及的点数结算请查看钱包流水。</p>'
+    if (task.content_review_status === "rejected") return '<p class="video-report-note" role="status">作品未通过内容审核；涉及的点数结算请查看钱包流水。</p>'
+    if (task.content_review_status === "expired") return '<p class="video-report-note" role="status">作品审核超时；涉及的点数结算请查看钱包流水。</p>'
     if (task.content_review_status === "dismissed") return '<p class="video-report-note" role="status">这条举报已处理。如有新证据，请联系支持邮箱。</p>'
     if (task.status !== "succeeded" || !task.playback_url) return ""
     return `<details class="video-report"><summary>举报该作品</summary><form data-report-task="${esc(task.id)}"><label>举报原因<select name="reason" required><option value="unsafe">不适宜或危险内容</option><option value="identity">未经授权的人物形象</option><option value="copyright">疑似侵权</option><option value="other">其他</option></select></label><label>补充说明（选填）<textarea name="details" maxlength="500" rows="3" placeholder="请描述需要核查的问题"></textarea></label><button class="secondary-button" type="submit" ${state.reportingTaskId ? "disabled" : ""}>${state.reportingTaskId === task.id ? "正在提交…" : "提交举报"}</button></form></details>`
@@ -864,7 +867,7 @@
   function generationPage(params) {
     const task = state.currentTask?.id === params.get("id") ? state.currentTask : state.tasks.find((item) => item.id === params.get("id"))
     if (!state.appUser) return loginPage()
-    return shell(`<section class="page screen-page page-enter">${header()}<h1 class="screen-title">${esc(task?.effect_title || "生成任务")}</h1><p class="screen-copy">生成进度、结果与保留期限可在这里查看。</p><div class="status-panel">${taskVisual(task)}${taskDelivery(task)}<div class="status-actions"><button class="secondary-button" data-route="works">查看作品</button><button class="primary-button" data-route="home">继续浏览</button></div></div>${task ? `<div class="catalog-footer"><div><strong>${task.duration} 秒 · ${task.coin_cost ?? 0} ✦</strong><span>${esc(task.execution_type)} · ${esc(task.resolution)} · ${esc(task.aspect_ratio)}</span></div><span class="status-chip ${terminalStatuses.has(task.status) && task.status !== "succeeded" ? "failed" : "pending"}">${statusText(task.status)}</span></div>` : '<div class="catalog-error">正在读取任务状态…</div>'}</section>`, "works")
+    return shell(`<section class="page screen-page page-enter">${header()}<h1 class="screen-title">${esc(task?.effect_title || "生成任务")}</h1><p class="screen-copy">生成进度、结果与保留期限可在这里查看。</p><div class="status-panel">${taskVisual(task)}${taskDelivery(task)}<div class="status-actions"><button class="secondary-button" data-route="works">查看作品</button><button class="primary-button" data-route="home">继续浏览</button></div></div>${task ? `<div class="catalog-footer"><div><strong>${task.duration} 秒 · ${task.coin_cost ?? 0} ✦</strong><span>${esc(task.execution_type)} · ${esc(task.resolution)} · ${esc(task.aspect_ratio)}</span></div><span class="status-chip ${terminalStatuses.has(task.status) && task.status !== "succeeded" ? "failed" : "pending"}">${reviewAwareStatusText(task)}</span></div>` : '<div class="catalog-error">正在读取任务状态…</div>'}</section>`, "works")
   }
 
   function worksPage() {
@@ -872,7 +875,7 @@
     const rows = state.tasks.map((task, index) => {
       const effect = effectBySlug(task.effect_slug)
       const category = categoryFor(effect)
-      return `<div class="list-item"><button class="list-thumb" data-open-task="${task.id}">${effect ? surface(effect, category, index) : ""}</button><div class="list-content"><strong>${esc(task.effect_title || task.template_id)} · ${task.duration} 秒</strong><span>${formatDate(task.created_at)} · ${task.coin_cost ?? 0} ✦</span></div><button class="status-chip ${["failed", "canceled", "expired"].includes(task.status) ? "failed" : task.status === "succeeded" ? "" : "pending"}" data-open-task="${task.id}">${statusText(task.status)}</button>${terminalStatuses.has(task.status) && task.status !== "expired" ? `<button class="icon-button" style="min-width:36px;min-height:36px" data-delete-task="${task.id}" aria-label="删除作品">${icons.trash}</button>` : ""}</div>`
+      return `<div class="list-item"><button class="list-thumb" data-open-task="${task.id}">${effect ? surface(effect, category, index) : ""}</button><div class="list-content"><strong>${esc(task.effect_title || task.template_id)} · ${task.duration} 秒</strong><span>${formatDate(task.created_at)} · ${task.coin_cost ?? 0} ✦</span></div><button class="status-chip ${["failed", "canceled", "expired"].includes(task.status) ? "failed" : task.status === "succeeded" ? "" : "pending"}" data-open-task="${task.id}">${reviewAwareStatusText(task)}</button>${terminalStatuses.has(task.status) && task.status !== "expired" && task.content_review_status !== "pending" ? `<button class="icon-button" style="min-width:36px;min-height:36px" data-delete-task="${task.id}" aria-label="删除作品">${icons.trash}</button>` : ""}</div>`
     }).join("")
     return shell(`<section class="page screen-page page-enter">${header()}<h1 class="screen-title">我的作品</h1><p class="screen-copy">生成任务与结果统一保存在当前账户下。</p>${rows ? `<div class="list-stack">${rows}</div>` : `<div class="empty-panel">${icons.works}<h2>还没有作品</h2><p>选择一个效果，上传照片生成你的第一条 AI 视频。</p><button class="primary-button" style="margin-top:18px;padding:0 20px" data-route="home">开始创作</button></div>`}</section>`, "works")
   }

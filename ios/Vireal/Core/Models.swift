@@ -89,10 +89,17 @@ struct VideoTask: Decodable, Sendable {
     let coinRefundedAt: Date?
     let expiresAt: Date
     let createdAt: Date?
+    var contentReviewStatus: String? = nil
     var isTerminal: Bool { ["succeeded", "failed", "canceled", "expired"].contains(status) }
-    var isPlayable: Bool { status == "succeeded" && expiresAt > Date() }
+    var isPlayable: Bool {
+        status == "succeeded" && expiresAt > Date()
+            && [nil, "available", "dismissed"].contains(contentReviewStatus)
+    }
     var statusTitle: String {
-        switch status {
+        if contentReviewStatus == "pending" { return "作品审核中" }
+        if contentReviewStatus == "rejected" { return "未通过内容审核" }
+        if contentReviewStatus == "expired" { return "审核超时" }
+        return switch status {
         case "submitting": "正在提交"
         case "pending": "排队等待"
         case "running": "AI 生成中"

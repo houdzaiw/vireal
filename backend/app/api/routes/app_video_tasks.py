@@ -112,6 +112,8 @@ def _serialize_video_task(
         if report and report.status == "dismissed"
         else "removed"
         if report and report.status == "removed"
+        else task.delivery_review_status
+        if task.delivery_review_status != "approved"
         else "available"
     )
     if (
@@ -163,7 +165,10 @@ def _serialize_video_task(
         playback_url=playback_url,
         playback_url_expires_at=playback_url_expires_at,
         content_review_status=cast(
-            Literal["available", "pending", "dismissed", "removed"], review_status
+            Literal[
+                "available", "pending", "dismissed", "removed", "rejected", "expired"
+            ],
+            review_status,
         ),
         coin_refunded_at=task.coin_refunded_at,
         created_at=task.created_at,
@@ -693,6 +698,7 @@ def report_video_task(
         task.deleted_at is not None
         or task.status != "succeeded"
         or not task.output_object_key
+        or task.delivery_review_status != "approved"
         or task.expires_at <= datetime.now(UTC)
     ):
         raise HTTPException(409, "Only an available video can be reported")
@@ -726,6 +732,8 @@ def download_video_task(
         raise HTTPException(410, "Video has expired / 作品已过期")
     if task.status != "succeeded" or not task.output_object_key:
         raise HTTPException(409, "Video is not ready for download")
+    if task.delivery_review_status != "approved":
+        raise HTTPException(409, "Video is awaiting content review")
     report = _task_report(session, task.id)
     if report and report.status in {"open", "removed"}:
         raise HTTPException(409, "Video is unavailable during content review")
@@ -758,6 +766,8 @@ def delete_video_task(
     )
     if task.status not in {"succeeded", "failed", "canceled", "expired"}:
         raise HTTPException(status_code=409, detail="Active task cannot be deleted")
+    if task.delivery_review_status == "pending":
+        raise HTTPException(status_code=409, detail="Video is awaiting content review")
     report = _task_report(session, task.id)
     if report and report.status == "open":
         raise HTTPException(status_code=409, detail="Reported video is under review")

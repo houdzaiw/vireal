@@ -1487,6 +1487,17 @@ test("reporting an owned result removes playback and download while review is op
   expect(calls).toBe(1)
 })
 
+test("new output waits for review without showing playback, download or deletion", async ({ page }) => {
+  const pendingReview = existingDeliveryTask({ status: "succeeded", playback_url: null, content_review_status: "pending" })
+  await mockExistingDelivery(page, pendingReview)
+  await page.goto("/#generation?id=qa-delivery-task")
+  await expect(page.getByRole("heading", { name: "作品审核中" })).toBeVisible()
+  await expect(page.locator("[data-task-video], [data-download-task], [data-report-task]")).toHaveCount(0)
+  await page.getByRole("button", { name: "查看作品" }).click()
+  await expect(page.getByRole("button", { name: "作品审核中" })).toBeVisible()
+  await expect(page.locator("[data-delete-task]")).toHaveCount(0)
+})
+
 test("playback error refreshes its signed address once and cannot loop on a bad video", async ({ page }) => {
   await mockExistingDelivery(page, existingDeliveryTask({ status: "succeeded", playback_url: "https://api.example.com/bad-video.mp4?token=old" }))
   let queries = 0

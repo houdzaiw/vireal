@@ -293,12 +293,17 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                         '</video>',
                         1,
                     ).replace(
-                        '    if (task?.content_review_status === "pending") return `<div class="status-visual"><div class="status-center"><div><span class="status-symbol failed">${icons.warning}</span><h2>作品审核中</h2><p>举报已收到。审核完成前，作品暂不可播放或下载。</p></div></div></div>`\n',
+                        '    if (task?.content_review_status === "pending") return `<div class="status-visual"><div class="status-center"><div><span class="status-symbol failed">${icons.warning}</span><h2>作品审核中</h2><p>作品正在等待审核；如已提交举报，也会在此状态下处理。审核完成前暂不可播放或下载。</p></div></div></div>`\n',
                         '',
                         1,
                     )
                 elif name == "taskDelivery":
                     candidate = candidate.replace('</div>${taskReportControls(task)}`', '</div>`', 1)
+                elif name == "generationPage":
+                    candidate = candidate.replace("${reviewAwareStatusText(task)}", "${statusText(task.status)}", 1)
+                elif name == "worksPage":
+                    candidate = candidate.replace("${reviewAwareStatusText(task)}", "${statusText(task.status)}", 1)
+                    candidate = candidate.replace(' && task.content_review_status !== "pending"', '', 1)
                 self.assertEqual(js_function(old, name), candidate)
 
     def test_legacy_order_route_only_adds_the_hosted_write_rejection(self):
@@ -552,6 +557,9 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "tools/ci/test_video_ai_label.py",
                 "backend/app/alembic/versions/5f8c1d2e3a4b_video_task_reports.py",
                 "backend/app/api/routes/admin_video_reports.py",
+                "backend/app/api/routes/admin_video_tasks.py",
+                "backend/app/api/routes/app_generations.py",
+                "backend/app/alembic/versions/6a9e4c2d1b7f_output_delivery_review.py",
                 "backend/app/services/coin_wallet.py",
             },
         )

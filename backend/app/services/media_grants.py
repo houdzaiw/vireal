@@ -38,6 +38,7 @@ def live_object(session: Session, key: str, now: datetime) -> bool:
         ).first()
         return (
             task.status == "succeeded"
+            and task.delivery_review_status == "approved"
             and task.deleted_at is None
             and task.expires_at > now
             and report is None

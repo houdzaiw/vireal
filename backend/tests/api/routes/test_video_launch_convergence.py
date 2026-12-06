@@ -10,7 +10,7 @@ import httpx
 import pytest
 from sqlmodel import Session, delete, select
 
-from app.api.routes import admin_video_reports, app_video_tasks
+from app.api.routes import admin_video_reports, admin_video_tasks, app_video_tasks
 from app.core.config import settings
 from app.core.db import engine
 from app.models import (
@@ -421,6 +421,82 @@ def test_report_holds_delivery_and_admin_resolution_is_audited(
     assert len(audit) == 2
 
 
+def test_new_output_requires_admin_review_before_delivery(
+    client, db, monkeypatch, tmp_path, superuser_token_headers
+):
+    headers, task = paid_task(client, db, status="succeeded")
+    storage = LocalImageStorage(tmp_path)
+    key = f"videos/{task.app_user_id}/{task.id}.mp4"
+    path = tmp_path / key
+    path.parent.mkdir(parents=True)
+    path.write_bytes(MP4)
+    task.output_object_key = key
+    task.delivery_review_status = "pending"
+    task.expires_at = datetime.now(UTC) + timedelta(hours=1)
+    db.add(task)
+    db.commit()
+    monkeypatch.setattr(app_video_tasks, "get_image_storage", lambda: storage)
+    monkeypatch.setattr(admin_video_tasks, "get_image_storage", lambda: storage)
+    app_root = f"/api/v1/app/video-tasks/{task.id}"
+    admin_root = f"/api/v1/admin/app/video-tasks/{task.id}"
+    user_view = client.get(app_root, headers=headers).json()
+    assert user_view["status"] == "succeeded"
+    assert user_view["content_review_status"] == "pending"
+    assert user_view["playback_url"] is None
+    assert client.get(app_root + "/download", headers=headers).status_code == 409
+    assert client.delete(app_root, headers=headers).status_code == 409
+    assert not live_object(db, key, datetime.now(UTC))
+    assert client.get(admin_root + "/review-video", headers=headers).status_code == 404
+    preview = client.get(admin_root + "/review-video", headers=superuser_token_headers)
+    assert preview.status_code == 200 and preview.content == MP4
+    assert preview.headers["cache-control"] == "private, no-store"
+    body = {
+        "decision": "reject",
+        "reason": "Confirmed policy violation in the synthetic output",
+        "idempotency_key": str(uuid.uuid4()),
+    }
+    for _ in range(2):
+        reviewed = client.post(
+            admin_root + "/content-review",
+            headers=superuser_token_headers,
+            json=body,
+        )
+        assert reviewed.status_code == 200, reviewed.text
+        assert reviewed.json()["delivery_review_status"] == "rejected"
+    assert not path.exists()
+    rejected = client.get(app_root, headers=headers).json()
+    assert rejected["status"] == "failed"
+    assert rejected["content_review_status"] == "rejected"
+    assert rejected["coin_refunded_at"] and rejected["playback_url"] is None
+    assert len(refunds(db, task)) == 1
+    logs = db.exec(
+        select(AppAdminOperationLog).where(
+            AppAdminOperationLog.target_id == task.id,
+            AppAdminOperationLog.action == "video_task.content_review",
+        )
+    ).all()
+    assert len(logs) == 1
+
+
+def test_expired_unreviewed_output_is_removed_and_refunded(client, db, tmp_path):
+    _headers, task = paid_task(client, db, status="succeeded")
+    key = f"videos/{task.app_user_id}/{task.id}.mp4"
+    path = tmp_path / key
+    path.parent.mkdir(parents=True)
+    path.write_bytes(MP4)
+    task.output_object_key = key
+    task.delivery_review_status = "pending"
+    task.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    db.add(task)
+    db.commit()
+    storage = LocalImageStorage(tmp_path)
+    assert cleanup_expired_media(storage=storage) == 1
+    db.refresh(task)
+    assert task.status == "failed" and task.delivery_review_status == "expired"
+    assert task.output_object_key is None and task.coin_refunded_at is not None
+    assert not path.exists() and len(refunds(db, task)) == 1
+
+
 def test_download_pending_missing_file_and_private_storage_failure(
     client, db, monkeypatch, tmp_path
 ):
@@ -810,11 +886,12 @@ def test_emergency_generation_pause_preserves_existing_task_reads(
     assert task.status == "submission_unknown" and not refunds(db, task)
 
 
-def test_production_old_free_generation_is_closed_even_during_controlled_acceptance(
-    client, monkeypatch
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_hosted_old_free_generation_is_closed_even_during_controlled_acceptance(
+    client, monkeypatch, environment
 ):
     headers, _ = app_authentication_headers(client=client)
-    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "ENVIRONMENT", environment)
     monkeypatch.setattr(settings, "APP_PUBLIC_REGISTRATION_ENABLED", False)
     response = client.post(
         "/api/v1/app/generations/",

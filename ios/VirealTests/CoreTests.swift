@@ -12,6 +12,19 @@ import UniformTypeIdentifiers
         XCTAssertFalse(task.isTerminal)
         XCTAssertFalse(task.isPlayable)
     }
+    func testPendingContentReviewCannotBePlayed() throws {
+        let payload: [String: Any] = [
+            "id": "review-task", "status": "succeeded", "duration": 5,
+            "expires_at": ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600)),
+            "content_review_status": "pending"
+        ]
+        let task = try JSONCoding.decoder().decode(
+            VideoTask.self, from: JSONSerialization.data(withJSONObject: payload)
+        )
+        XCTAssertEqual(task.contentReviewStatus, "pending")
+        XCTAssertEqual(task.statusTitle, "作品审核中")
+        XCTAssertFalse(task.isPlayable)
+    }
     func testBusiness403DoesNotBecomeLoginFailure() {
         XCTAssertFalse(ClientError.backend(403, "Registration is not yet open / 注册尚未开放").isAuthenticationFailure)
         XCTAssertFalse(ClientError.backend(403, "Region unavailable").canRefreshToken)

@@ -565,6 +565,7 @@ def test_effect_task_double_image_debit_idempotency_concurrency_and_refund(
 def test_mocked_upload_prediction_webhook_worker_and_playback_flow(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
+    superuser_token_headers: dict[str, str],
 ) -> None:
     provider = FakeProvider()
     secret = _enable_mock_replicate(monkeypatch, provider)
@@ -689,6 +690,29 @@ def test_mocked_upload_prediction_webhook_worker_and_playback_flow(
     )
     assert task_response.status_code == 200
     assert task_response.json()["status"] == "succeeded"
+    assert task_response.json()["content_review_status"] == "pending"
+    assert task_response.json()["playback_url"] is None
+    assert (
+        client.get(
+            f"{settings.API_V1_STR}/app/video-tasks/{created['id']}/download",
+            headers=headers,
+        ).status_code
+        == 409
+    )
+    reviewed = client.post(
+        f"{settings.API_V1_STR}/admin/app/video-tasks/{created['id']}/content-review",
+        headers=superuser_token_headers,
+        json={
+            "decision": "approve",
+            "reason": "Reviewed synthetic video for test",
+            "idempotency_key": str(uuid.uuid4()),
+        },
+    )
+    assert reviewed.status_code == 200, reviewed.text
+    assert reviewed.json()["delivery_review_status"] == "approved"
+    task_response = client.get(
+        f"{settings.API_V1_STR}/app/video-tasks/{created['id']}", headers=headers
+    )
     assert task_response.json()["playback_url"].startswith(
         "https://private-r2.example/"
     )

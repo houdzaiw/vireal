@@ -327,6 +327,16 @@ class AppVideoTask(SQLModel, table=True):
     seed: int
     provider_output_url: str | None = Field(default=None, sa_type=Text)
     output_object_key: str | None = Field(default=None, max_length=2048)
+    # Historical delivered tasks remain approved; new Worker outputs enter review.
+    delivery_review_status: str = Field(default="approved", max_length=20, index=True)
+    delivery_reviewed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    delivery_reviewed_by_admin_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    delivery_review_note: str | None = Field(default=None, max_length=500)
     error: str | None = Field(default=None, sa_type=Text)
     metrics_json: str | None = Field(default=None, sa_type=Text)
     submission_attempted_at: datetime | None = Field(
@@ -519,9 +529,9 @@ class AppVideoTaskPublic(SQLModel):
     error: str | None = None
     playback_url: str | None = None
     playback_url_expires_at: datetime | None = None
-    content_review_status: Literal["available", "pending", "dismissed", "removed"] = (
-        "available"
-    )
+    content_review_status: Literal[
+        "available", "pending", "dismissed", "removed", "rejected", "expired"
+    ] = "available"
     coin_refunded_at: datetime | None = None
     created_at: datetime | None = None
     completed_at: datetime | None = None
