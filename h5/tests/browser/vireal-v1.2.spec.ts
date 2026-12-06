@@ -1461,6 +1461,32 @@ test("owned result download sends authentication and saves MP4 without a public 
   await expectNoHorizontalOverflow(page)
 })
 
+test("reporting an owned result removes playback and download while review is open", async ({ page }) => {
+  const available = existingDeliveryTask({ status: "succeeded", playback_url: "https://api.example.com/mock-video.mp4", content_review_status: "available" })
+  const held = { ...available, playback_url: null, content_review_status: "pending" }
+  await mockExistingDelivery(page, available)
+  let submitted = false
+  let calls = 0
+  await page.route("https://api.example.com/api/v1/app/video-tasks/qa-delivery-task", route => route.fulfill({ json: submitted ? held : available }))
+  await page.route("https://api.example.com/api/v1/app/video-tasks/qa-delivery-task/report", async route => {
+    expect(route.request().headers().authorization).toBe("Bearer qa-session-token")
+    expect(route.request().postDataJSON()).toEqual({ reason: "identity", details: "未经本人授权" })
+    submitted = true
+    calls++
+    await route.fulfill({ json: { id: "qa-report", video_task_id: available.id, reason: "identity", status: "open" } })
+  })
+  await page.goto("/#generation?id=qa-delivery-task")
+  await expect(page.getByRole("button", { name: "下载 MP4" })).toBeVisible()
+  await page.locator(".video-report summary").click()
+  await page.locator("[data-report-task] select").selectOption("identity")
+  await page.locator("[data-report-task] textarea").fill("未经本人授权")
+  await page.getByRole("button", { name: "提交举报" }).click()
+  await expect(page.getByRole("heading", { name: "作品审核中" })).toBeVisible()
+  await expect(page.locator("[data-task-video]")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "下载 MP4" })).toHaveCount(0)
+  expect(calls).toBe(1)
+})
+
 test("playback error refreshes its signed address once and cannot loop on a bad video", async ({ page }) => {
   await mockExistingDelivery(page, existingDeliveryTask({ status: "succeeded", playback_url: "https://api.example.com/bad-video.mp4?token=old" }))
   let queries = 0

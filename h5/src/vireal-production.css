@@ -18,6 +18,12 @@
 .task-video { width: 100%; border-radius: 16px; background: #050607; }
 .ai-video-wrap { position: relative; }
 .ai-video-badge { position: absolute; top: 12px; right: 12px; padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,.82); color: #fff; font-size: 12px; font-weight: 700; pointer-events: none; }
+.video-report, .video-report-note { margin-top: 16px; padding: 14px; border: 1px solid rgba(255,255,255,.14); border-radius: 14px; background: rgba(255,255,255,.04); color: #bac7ce; font-size: 11px; line-height: 1.6; }
+.video-report summary { cursor: pointer; color: #d8e5ed; font-weight: 600; }
+.video-report form { display: grid; gap: 12px; margin-top: 14px; }
+.video-report label { display: grid; gap: 5px; }
+.video-report select, .video-report textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid rgba(255,255,255,.2); border-radius: 10px; background: #11191d; color: #fff; font: inherit; }
+.video-report textarea { resize: vertical; }
 .clerk-mount { margin-top: 20px; min-height: 420px; }
 .network-badge { margin-top: 13px; color: #7f9299; font-size: 9px; text-align: center; }
 .media-surface.has-media::before, .media-surface.has-media::after { display: none; }

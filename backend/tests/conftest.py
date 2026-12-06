@@ -30,6 +30,7 @@ from app.models import (
     AppUserIdentity,
     AppUserSession,
     AppVideoTask,
+    AppVideoTaskReport,
     AppVideoTaskWebhookEvent,
     Item,
     User,
@@ -93,6 +94,7 @@ def db() -> Generator[Session]:
         session.execute(statement)
         statement = delete(AppVideoTaskWebhookEvent)
         session.execute(statement)
+        session.execute(delete(AppVideoTaskReport))
         statement = delete(AppVideoTask)
         session.execute(statement)
         statement = delete(AppEffectVariant)

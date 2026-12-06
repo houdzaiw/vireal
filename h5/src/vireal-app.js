@@ -69,6 +69,7 @@
     playbackErrors: 0,
     playbackRetryUrl: new Map(),
     savingTaskId: null,
+    reportingTaskId: null,
     commerce: null,
     commerceStatus: "loading",
     commerceError: "",
@@ -840,15 +841,24 @@
 
   function taskVisual(task) {
     if (task?.status === "succeeded" && task.playback_url) return `<div class="ai-video-wrap"><video class="task-video" data-task-video="${esc(task.id)}" controls playsinline preload="metadata" src="${esc(task.playback_url)}"></video><span class="ai-video-badge">AI生成</span></div>`
+    if (task?.content_review_status === "pending") return `<div class="status-visual"><div class="status-center"><div><span class="status-symbol failed">${icons.warning}</span><h2>作品审核中</h2><p>举报已收到。审核完成前，作品暂不可播放或下载。</p></div></div></div>`
     const failed = task && ["failed", "canceled", "expired"].includes(task.status)
     return `<div class="status-visual">${task?.effect_slug ? surface(effectBySlug(task.effect_slug), categoryFor(effectBySlug(task.effect_slug))) : ""}<div class="status-center">${failed ? `<div><span class="status-symbol failed">${icons.warning}</span><h2>${statusText(task.status)}</h2><p>${esc(task.error || "请查看任务记录，或联系客服核查。")}</p><p>${task.coin_refunded_at ? "金币已退回钱包" : task.status === "expired" ? "素材保留期已结束或作品已删除；这不代表发生退款。" : "金币结算以钱包流水为准"}</p></div>` : `<div><div class="status-spinner"></div><h2>${statusText(task?.status || "pending")}</h2><p>${task?.status === "submission_unknown" ? "正在核对服务商状态，确认前不会自动退款，避免重复补偿。" : "生成将在后台继续，可以先去浏览其他效果。"}</p><div class="progress-track"><i></i></div></div>`}</div></div>`
+  }
+
+  function taskReportControls(task) {
+    if (task.content_review_status === "pending") return '<p class="video-report-note" role="status">作品正在人工审核。审核结果会显示在此页面。</p>'
+    if (task.content_review_status === "removed") return '<p class="video-report-note" role="status">作品已下架。涉及的点数结算请查看钱包流水。</p>'
+    if (task.content_review_status === "dismissed") return '<p class="video-report-note" role="status">这条举报已处理。如有新证据，请联系支持邮箱。</p>'
+    if (task.status !== "succeeded" || !task.playback_url) return ""
+    return `<details class="video-report"><summary>举报该作品</summary><form data-report-task="${esc(task.id)}"><label>举报原因<select name="reason" required><option value="unsafe">不适宜或危险内容</option><option value="identity">未经授权的人物形象</option><option value="copyright">疑似侵权</option><option value="other">其他</option></select></label><label>补充说明（选填）<textarea name="details" maxlength="500" rows="3" placeholder="请描述需要核查的问题"></textarea></label><button class="secondary-button" type="submit" ${state.reportingTaskId ? "disabled" : ""}>${state.reportingTaskId === task.id ? "正在提交…" : "提交举报"}</button></form></details>`
   }
 
   function taskDelivery(task) {
     if (!task) return ""
     const deadline = task.expires_at ? formatDate(task.expires_at) : ""
     const ready = task.status === "succeeded" && task.playback_url && (!task.expires_at || Date.parse(task.expires_at) > Date.now())
-    return `<div class="catalog-footer"><div><strong>${ready ? `作品保留至 ${esc(deadline)}` : "任务与钱包流水可供核查"}</strong><span>输入照片上传后保留 24 小时；成品保存成功后保留 24 小时，请及时下载。</span>${state.pollingError ? `<span role="status">状态更新暂时中断，正在重试；不会重新生成。</span>` : ""}</div></div><div class="status-actions"><button class="secondary-button" data-refresh-task="${esc(task.id)}">刷新任务状态</button>${ready ? `<button class="primary-button" data-download-task="${esc(task.id)}" ${state.savingTaskId ? "disabled" : ""}>${state.savingTaskId ? "正在下载…" : "下载 MP4"}</button><button class="secondary-button" data-share-task="${esc(task.id)}" ${state.savingTaskId ? "disabled" : ""}>系统保存/分享</button>` : ""}</div>`
+    return `<div class="catalog-footer"><div><strong>${ready ? `作品保留至 ${esc(deadline)}` : "任务与钱包流水可供核查"}</strong><span>输入照片上传后保留 24 小时；成品保存成功后保留 24 小时，请及时下载。</span>${state.pollingError ? `<span role="status">状态更新暂时中断，正在重试；不会重新生成。</span>` : ""}</div></div><div class="status-actions"><button class="secondary-button" data-refresh-task="${esc(task.id)}">刷新任务状态</button>${ready ? `<button class="primary-button" data-download-task="${esc(task.id)}" ${state.savingTaskId ? "disabled" : ""}>${state.savingTaskId ? "正在下载…" : "下载 MP4"}</button><button class="secondary-button" data-share-task="${esc(task.id)}" ${state.savingTaskId ? "disabled" : ""}>系统保存/分享</button>` : ""}</div>${taskReportControls(task)}`
   }
 
   function generationPage(params) {
@@ -1264,6 +1274,39 @@
       render()
     } catch (error) { toast(errorDetail(error), true) }
   }
+
+  async function reportTask(form) {
+    const id = form.dataset.reportTask
+    if (!id || state.reportingTaskId) return
+    state.reportingTaskId = id
+    const button = form.querySelector('button[type="submit"]')
+    if (button) button.disabled = true
+    try {
+      const report = await parseResponse(await authFetch(`/api/v1/app/video-tasks/${encodeURIComponent(id)}/report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: form.elements.reason.value, details: form.elements.details.value.trim() }),
+      }))
+      const review = report.status === "open" ? "pending" : report.status
+      const update = (task) => task?.id === id ? { ...task, content_review_status: review, playback_url: null, playback_url_expires_at: null } : task
+      state.currentTask = update(state.currentTask)
+      state.tasks = state.tasks.map(update)
+      toast("举报已提交，作品进入审核")
+      render()
+      const fresh = await parseResponse(await authFetch(`/api/v1/app/video-tasks/${encodeURIComponent(id)}`))
+      state.currentTask = fresh
+      state.tasks = state.tasks.map((task) => task.id === id ? fresh : task)
+      render()
+    } catch (error) { toast(errorDetail(error), true) }
+    finally { state.reportingTaskId = null; if (button) button.disabled = false }
+  }
+
+  document.addEventListener("submit", (event) => {
+    const form = event.target.closest("[data-report-task]")
+    if (!form) return
+    event.preventDefault()
+    void reportTask(form)
+  })
 
   document.addEventListener("click", (event) => {
     if (event.target.closest("[data-retry-auth]")) {

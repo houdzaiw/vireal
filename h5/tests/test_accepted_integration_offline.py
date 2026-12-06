@@ -285,14 +285,20 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                         1,
                     )
                 elif name == "taskVisual":
-                    # The only delivery-view change is a persistent AI label.
+                    # Preserve the accepted render path around the AI label and report hold.
                     candidate = candidate.replace(
                         '<div class="ai-video-wrap"><video', '<video', 1
                     ).replace(
                         '</video><span class="ai-video-badge">AI生成</span></div>',
                         '</video>',
                         1,
+                    ).replace(
+                        '    if (task?.content_review_status === "pending") return `<div class="status-visual"><div class="status-center"><div><span class="status-symbol failed">${icons.warning}</span><h2>作品审核中</h2><p>举报已收到。审核完成前，作品暂不可播放或下载。</p></div></div></div>`\n',
+                        '',
+                        1,
                     )
+                elif name == "taskDelivery":
+                    candidate = candidate.replace('</div>${taskReportControls(task)}`', '</div>`', 1)
                 self.assertEqual(js_function(old, name), candidate)
 
     def test_legacy_order_route_only_adds_the_hosted_write_rejection(self):
@@ -540,6 +546,13 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "h5/tests/test_vireal_h5_prototype.py",
                 "h5/tests/test_public_availability_offline.py",
                 "h5/tests/test_accepted_integration_offline.py",
+                # Reviewed AI output labeling and owned-video reporting scope.
+                "backend/app/assets/ai_generated_label.png",
+                "backend/scripts/generate_ai_label.swift",
+                "tools/ci/test_video_ai_label.py",
+                "backend/app/alembic/versions/5f8c1d2e3a4b_video_task_reports.py",
+                "backend/app/api/routes/admin_video_reports.py",
+                "backend/app/services/coin_wallet.py",
             },
         )
         for path in ("h5/bun.lock",):

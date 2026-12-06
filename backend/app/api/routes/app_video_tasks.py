@@ -22,6 +22,9 @@ from app.models import (
     AppVideoTask,
     AppVideoTaskCreate,
     AppVideoTaskPublic,
+    AppVideoTaskReport,
+    AppVideoTaskReportCreate,
+    AppVideoTaskReportPublic,
     AppVideoTasksPublic,
     Message,
 )
@@ -87,6 +90,12 @@ TaskMode = Literal["standard", "advanced", "effect"]
 TaskExecution = Literal["minimax", "wan", "seedance", "local_demo"]
 
 
+def _task_report(session: SessionDep, task_id: uuid.UUID) -> AppVideoTaskReport | None:
+    return session.exec(
+        select(AppVideoTaskReport).where(AppVideoTaskReport.video_task_id == task_id)
+    ).first()
+
+
 def _serialize_video_task(
     *,
     session: SessionDep,
@@ -95,12 +104,28 @@ def _serialize_video_task(
     playback_url: str | None = None
     playback_url_expires_at: datetime | None = None
     now = datetime.now(UTC)
-    if task.status == "succeeded" and task.output_object_key and task.expires_at > now:
+    report = _task_report(session, task.id)
+    review_status = (
+        "pending"
+        if report and report.status == "open"
+        else "dismissed"
+        if report and report.status == "dismissed"
+        else "removed"
+        if report and report.status == "removed"
+        else "available"
+    )
+    if (
+        review_status in {"available", "dismissed"}
+        and task.status == "succeeded"
+        and task.output_object_key
+        and task.expires_at > now
+    ):
         try:
             expires_in = max(
                 1,
                 min(
                     settings.R2_VIDEO_PLAYBACK_URL_EXPIRE_SECONDS,
+                    300,
                     int((task.expires_at - now).total_seconds()),
                 ),
             )
@@ -137,6 +162,9 @@ def _serialize_video_task(
         error=task.error,
         playback_url=playback_url,
         playback_url_expires_at=playback_url_expires_at,
+        content_review_status=cast(
+            Literal["available", "pending", "dismissed", "removed"], review_status
+        ),
         coin_refunded_at=task.coin_refunded_at,
         created_at=task.created_at,
         completed_at=task.completed_at,
@@ -649,6 +677,40 @@ def read_video_task(
     )
 
 
+@router.post("/{task_id}/report", response_model=AppVideoTaskReportPublic)
+def report_video_task(
+    *,
+    session: SessionDep,
+    current_app_user: CurrentAppUser,
+    task_id: uuid.UUID,
+    body: AppVideoTaskReportCreate,
+) -> AppVideoTaskReportPublic:
+    _get_task_for_user(
+        session=session, current_app_user=current_app_user, task_id=task_id
+    )
+    task = _lock_video_task(session, task_id)
+    if (
+        task.deleted_at is not None
+        or task.status != "succeeded"
+        or not task.output_object_key
+        or task.expires_at <= datetime.now(UTC)
+    ):
+        raise HTTPException(409, "Only an available video can be reported")
+    existing = _task_report(session, task_id)
+    if existing is not None:
+        return AppVideoTaskReportPublic.model_validate(existing)
+    report = AppVideoTaskReport(
+        video_task_id=task_id,
+        reporter_app_user_id=current_app_user.id,
+        reason=body.reason,
+        details=body.details.strip() or None if body.details else None,
+    )
+    session.add(report)
+    session.commit()
+    session.refresh(report)
+    return AppVideoTaskReportPublic.model_validate(report)
+
+
 @router.get("/{task_id}/download", response_class=StreamingResponse)
 def download_video_task(
     *, session: SessionDep, current_app_user: CurrentAppUser, task_id: uuid.UUID
@@ -664,6 +726,9 @@ def download_video_task(
         raise HTTPException(410, "Video has expired / 作品已过期")
     if task.status != "succeeded" or not task.output_object_key:
         raise HTTPException(409, "Video is not ready for download")
+    report = _task_report(session, task.id)
+    if report and report.status in {"open", "removed"}:
+        raise HTTPException(409, "Video is unavailable during content review")
     try:
         video = get_image_storage().open_video(task.output_object_key)
     except ImageStorageError as exc:
@@ -693,6 +758,9 @@ def delete_video_task(
     )
     if task.status not in {"succeeded", "failed", "canceled", "expired"}:
         raise HTTPException(status_code=409, detail="Active task cannot be deleted")
+    report = _task_report(session, task.id)
+    if report and report.status == "open":
+        raise HTTPException(status_code=409, detail="Reported video is under review")
     if task.output_object_key:
         try:
             get_image_storage().delete_object(task.output_object_key)

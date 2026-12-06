@@ -407,6 +407,51 @@ class AppVideoTaskWebhookEvent(SQLModel, table=True):
     video_task: AppVideoTask | None = Relationship(back_populates="webhook_events")
 
 
+class AppVideoTaskReport(SQLModel, table=True):
+    __tablename__ = "app_video_task_report"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    video_task_id: uuid.UUID = Field(
+        foreign_key="app_video_task.id",
+        nullable=False,
+        ondelete="CASCADE",
+        unique=True,
+        index=True,
+    )
+    reporter_app_user_id: uuid.UUID = Field(
+        foreign_key="app_user.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    reason: str = Field(max_length=40)
+    details: str | None = Field(default=None, max_length=500)
+    status: str = Field(default="open", max_length=20, index=True)
+    resolution_note: str | None = Field(default=None, max_length=500)
+    reviewed_by_admin_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    resolved_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+
+
+class AppVideoTaskReportCreate(SQLModel):
+    reason: Literal["unsafe", "identity", "copyright", "other"]
+    details: str | None = Field(default=None, max_length=500)
+
+
+class AppVideoTaskReportPublic(SQLModel):
+    id: uuid.UUID
+    video_task_id: uuid.UUID
+    reason: str
+    status: Literal["open", "dismissed", "removed"]
+    created_at: datetime
+    resolved_at: datetime | None = None
+
+
 class AppVideoTaskCreate(SQLModel):
     template_id: Literal["dance"] | None = None
     effect_id: uuid.UUID | None = None
@@ -474,6 +519,9 @@ class AppVideoTaskPublic(SQLModel):
     error: str | None = None
     playback_url: str | None = None
     playback_url_expires_at: datetime | None = None
+    content_review_status: Literal["available", "pending", "dismissed", "removed"] = (
+        "available"
+    )
     coin_refunded_at: datetime | None = None
     created_at: datetime | None = None
     completed_at: datetime | None = None

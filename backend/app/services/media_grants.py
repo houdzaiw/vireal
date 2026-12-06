@@ -7,11 +7,11 @@ from urllib.parse import urlsplit
 import jwt
 from fastapi import HTTPException
 from sqlalchemy.exc import SQLAlchemyError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.core.config import settings
 from app.core.db import engine
-from app.models import AppManagedMediaAsset, AppUpload, AppVideoTask
+from app.models import AppManagedMediaAsset, AppUpload, AppVideoTask, AppVideoTaskReport
 from app.models_resources import AppMediaReadGrant
 from app.services.resource_limits import charge, locked_policy, unavailable
 
@@ -30,10 +30,17 @@ def live_object(session: Session, key: str, now: datetime) -> bool:
         select(AppVideoTask).where(AppVideoTask.output_object_key == key)
     ).first()
     if task is not None:
+        report = session.exec(
+            select(AppVideoTaskReport).where(
+                AppVideoTaskReport.video_task_id == task.id,
+                col(AppVideoTaskReport.status).in_(["open", "removed"]),
+            )
+        ).first()
         return (
             task.status == "succeeded"
             and task.deleted_at is None
             and task.expires_at > now
+            and report is None
         )
     asset = session.exec(
         select(AppManagedMediaAsset).where(AppManagedMediaAsset.object_key == key)

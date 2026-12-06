@@ -10,7 +10,7 @@ import httpx
 import pytest
 from sqlmodel import Session, delete, select
 
-from app.api.routes import app_video_tasks
+from app.api.routes import admin_video_reports, app_video_tasks
 from app.core.config import settings
 from app.core.db import engine
 from app.models import (
@@ -21,10 +21,12 @@ from app.models import (
     AppEffectRecommendation,
     AppEffectVariant,
     AppVideoTask,
+    AppVideoTaskReport,
     AppVideoTaskWebhookEvent,
 )
 from app.services import video_task_reconciliation as reconciliation
 from app.services.coin_wallet import adjust_coin_balance, get_coin_balance
+from app.services.media_grants import live_object
 from app.services.storage import LocalImageStorage
 from app.services.video_generation import VideoTaskResult, VideoTaskStatus
 from app.services.video_quota import global_real_count
@@ -40,11 +42,13 @@ def isolated_tasks(db, monkeypatch):
     monkeypatch.setattr(settings, "LOCAL_DEMO_ENABLED", False)
     monkeypatch.setattr(settings, "APP_LIVE_ACCEPTANCE_ENABLED", False)
     db.execute(delete(AppVideoTaskWebhookEvent))
+    db.execute(delete(AppVideoTaskReport))
     db.execute(delete(AppVideoTask))
     db.commit()
     yield
     db.rollback()
     db.execute(delete(AppVideoTaskWebhookEvent))
+    db.execute(delete(AppVideoTaskReport))
     db.execute(delete(AppVideoTask))
     db.commit()
 
@@ -304,6 +308,117 @@ def test_owned_download_and_expired_links_fail_closed(
     details = client.get(f"/api/v1/app/video-tasks/{task.id}", headers=headers).json()
     assert details["status"] == "expired" and details["playback_url"] is None
     assert details["coin_refunded_at"] is None
+
+
+def test_report_holds_delivery_and_admin_resolution_is_audited(
+    client, db, monkeypatch, tmp_path, superuser_token_headers
+):
+    storage = LocalImageStorage(tmp_path)
+    monkeypatch.setattr(app_video_tasks, "get_image_storage", lambda: storage)
+    monkeypatch.setattr(admin_video_reports, "get_image_storage", lambda: storage)
+
+    def ready_task():
+        headers, task = paid_task(client, db, status="succeeded")
+        key = f"videos/{task.app_user_id}/{task.id}.mp4"
+        path = tmp_path / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(MP4)
+        task.output_object_key = key
+        task.expires_at = datetime.now(UTC) + timedelta(hours=1)
+        db.add(task)
+        db.commit()
+        return headers, task, path
+
+    headers, task, path = ready_task()
+    root = f"/api/v1/app/video-tasks/{task.id}"
+    monkeypatch.setattr(settings, "R2_VIDEO_PLAYBACK_URL_EXPIRE_SECONDS", 3600)
+    initial = client.get(root, headers=headers).json()
+    assert initial["playback_url"]
+    assert (
+        datetime.fromisoformat(initial["playback_url_expires_at"]) - datetime.now(UTC)
+    ).total_seconds() <= 300
+    assert live_object(db, task.output_object_key, datetime.now(UTC))
+    other, _ = app_authentication_headers(client=client)
+    assert (
+        client.post(
+            root + "/report", headers=other, json={"reason": "unsafe"}
+        ).status_code
+        == 404
+    )
+    report = client.post(
+        root + "/report",
+        headers=headers,
+        json={"reason": "unsafe", "details": "The output shows unsafe material"},
+    )
+    assert report.status_code == 200, report.text
+    report_id = report.json()["id"]
+    assert (
+        client.post(root + "/report", headers=headers, json={"reason": "other"}).json()[
+            "id"
+        ]
+        == report_id
+    )
+    held = client.get(root, headers=headers).json()
+    assert held["content_review_status"] == "pending" and held["playback_url"] is None
+    assert not live_object(db, task.output_object_key, datetime.now(UTC))
+    assert client.get(root + "/download", headers=headers).status_code == 409
+    assert client.delete(root, headers=headers).status_code == 409
+    admin_root = "/api/v1/admin/app/video-reports"
+    listed = client.get(admin_root + "?status=open", headers=superuser_token_headers)
+    assert listed.status_code == 200 and listed.json()["count"] == 1
+    assert client.get(admin_root, headers=headers).status_code == 404
+    decision = {
+        "decision": "dismiss",
+        "note": "Reviewed the owned output and found no violation",
+    }
+    resolved = client.post(
+        f"{admin_root}/{report_id}/resolve",
+        headers=superuser_token_headers,
+        json=decision,
+    )
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["status"] == "dismissed"
+    assert (
+        client.post(
+            f"{admin_root}/{report_id}/resolve",
+            headers=superuser_token_headers,
+            json=decision,
+        ).status_code
+        == 200
+    )
+    assert client.get(root, headers=headers).json()["playback_url"]
+    assert live_object(db, task.output_object_key, datetime.now(UTC))
+    assert path.exists()
+
+    second_headers, second_task, second_path = ready_task()
+    second_root = f"/api/v1/app/video-tasks/{second_task.id}"
+    second_report = client.post(
+        second_root + "/report", headers=second_headers, json={"reason": "identity"}
+    )
+    assert second_report.status_code == 200
+    removal = client.post(
+        f"{admin_root}/{second_report.json()['id']}/resolve",
+        headers=superuser_token_headers,
+        json={
+            "decision": "remove",
+            "note": "Confirmed an unauthorized likeness in the result",
+        },
+    )
+    assert removal.status_code == 200, removal.text
+    assert removal.json()["status"] == "removed"
+    assert not second_path.exists()
+    removed = client.get(second_root, headers=second_headers).json()
+    assert (
+        removed["status"] == "expired" and removed["content_review_status"] == "removed"
+    )
+    assert removed["playback_url"] is None and removed["coin_refunded_at"]
+    assert len(refunds(db, second_task)) == 1
+    audit = db.exec(
+        select(AppAdminOperationLog).where(
+            AppAdminOperationLog.action == "video_report.resolve"
+        )
+    ).all()
+    assert len(audit) == 2
 
 
 def test_download_pending_missing_file_and_private_storage_failure(
