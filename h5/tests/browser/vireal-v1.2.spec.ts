@@ -180,6 +180,9 @@ test("approved creative catalog links a theme preview to its real effect only wh
   await page.goto("/#concept?theme=character")
   await expect(page.getByRole("heading", { name: "原创角色" })).toBeVisible()
   await expect(page.locator(".concept-page [data-effect]")).toHaveCount(0)
+  await page.goto("/#terms")
+  await expect(page.locator(".profile-card .screen-copy").first()).toContainText("still in design and are not available for generation")
+  await page.goto("/#concept?theme=character")
 
   await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
     region_allowed: true, registration_enabled: false, recharge_enabled: false,
@@ -203,6 +206,39 @@ test("approved creative catalog links a theme preview to its real effect only wh
   await expect(page.getByText("界面动效示意 · 非 AI 生成结果")).toBeVisible()
   await page.locator(".concept-page [data-effect='character-wave']").click()
   await expect(page.getByRole("heading", { name: "纸片角色挥手" })).toBeVisible()
+  await expect(page.locator(".generator-panel h2")).toHaveText("上传原创角色插画")
+  await expect(page.locator(".upload-rights")).toContainText("素材不含真人肖像、未授权角色或品牌形象")
+  await expect(page.locator(".generator-panel")).not.toContainText("正面清晰")
+  await page.goto("/#terms")
+  await expect(page.locator(".profile-card .screen-copy").first()).toContainText("available only for effects shown in the catalog")
+  await expect(page.locator(".profile-card .screen-copy").first()).not.toContainText("still in design")
+})
+
+test("pet and object effects ask for their own authorized material", async ({ page }) => {
+  await mockPublicApi(page)
+  const categories = ([
+    ["pet", "宠物趣事"],
+    ["object", "物品脑洞"],
+  ] as const).map(([slug, name]) => ({
+    ...catalog.categories[1], id: `category-${slug}`, slug, name_zh: name,
+    effects: [{
+      ...catalog.categories[1].effects[0], id: `effect-${slug}`,
+      category_id: `category-${slug}`, category_slug: slug, slug: `${slug}-motion`,
+      title_zh: `${name}测试`, input_image_count: 1,
+      preview_video_url: `/api/v1/app/media-assets/${slug}-preview`,
+    }],
+  }))
+  await page.route("https://api.example.com/api/v1/app/effect-catalog", route => route.fulfill({ json: { categories } }))
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: true, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: true, generation_enabled: true, products: [],
+  } }))
+  for (const [slug, material] of [["pet", "宠物照片"], ["object", "物品照片"]] as const) {
+    await page.goto(`/#generate?video=${slug}-motion`)
+    await expect(page.locator(".generator-panel h2")).toHaveText(`上传${material}`)
+    await expect(page.locator(".generator-panel")).toContainText("不含真人肖像")
+    await expect(page.locator(".upload-rights")).not.toContainText("如含人物")
+  }
 })
 
 test("refund help follows the live recharge gate instead of advertising old prices", async ({ page }) => {

@@ -880,6 +880,19 @@
     const effect = effectBySlug(params.get("video")) || allEffects()[0]
     if (!effect) return homePage()
     const category = categoryFor(effect)
+    const creativeTheme = creativeThemes.find((item) => item.id === category?.slug)
+    const uploadTitle = creativeTheme
+      ? ({ character: "上传原创角色插画", pet: "上传宠物照片", object: "上传物品照片" })[creativeTheme.id]
+      : "上传你的照片"
+    const uploadNoun = creativeTheme
+      ? ({ character: "插画", pet: "宠物照片", object: "物品照片" })[creativeTheme.id]
+      : "照片"
+    const uploadHint = creativeTheme
+      ? `${creativeTheme.material}；不含真人肖像`
+      : "正面清晰 · 避免遮挡"
+    const rightsCopy = creativeTheme
+      ? "我拥有或已获明确授权使用这些素材；素材不含真人肖像、未授权角色或品牌形象，并同意用于 AI 生成。"
+      : "我有权使用这些素材；如含人物，已取得本人同意，并同意用于 AI 生成。"
     const variant = selectedVariant(effect)
     const enough = state.wallet && variant && state.wallet.balance >= variant.coin_cost
     const uploaded = state.uploads.filter((entry) => entry?.id).length
@@ -887,7 +900,7 @@
     const awaitingReview = state.uploads.some((entry) => entry?.review_status === "pending")
     const uploadTiles = Array.from({ length: effect.input_image_count }, (_, index) => {
       const entry = state.uploads[index]
-      return `<label class="upload-tile" aria-pressed="${Boolean(entry)}" aria-busy="${Boolean(entry?.pending)}"><input type="file" accept="image/jpeg,image/png,image/webp" data-upload-index="${index}" ${uploading ? "disabled" : ""}>${entry ? `<img src="${esc(entry.preview)}" alt="${entry.pending ? "正在上传照片" : "已上传照片"} ${index + 1}">${entry.review_status === "pending" ? '<span class="upload-review-badge">素材审核中</span>' : ""}<button class="remove-upload" type="button" data-remove-upload="${index}" ${uploading ? "disabled" : ""}>×</button>` : `<span class="upload-center"><span class="plus-ring">${icons.plus}</span><span class="upload-title">${effect.input_image_count === 2 ? `照片 ${index + 1}` : "添加照片"}</span><span class="upload-hint">JPG / PNG / WebP</span></span>`}</label>`
+      return `<label class="upload-tile" aria-pressed="${Boolean(entry)}" aria-busy="${Boolean(entry?.pending)}"><input type="file" accept="image/jpeg,image/png,image/webp" data-upload-index="${index}" ${uploading ? "disabled" : ""}>${entry ? `<img src="${esc(entry.preview)}" alt="${entry.pending ? `正在上传${uploadNoun}` : `已上传${uploadNoun}`} ${index + 1}">${entry.review_status === "pending" ? '<span class="upload-review-badge">素材审核中</span>' : ""}<button class="remove-upload" type="button" data-remove-upload="${index}" ${uploading ? "disabled" : ""}>×</button>` : `<span class="upload-center"><span class="plus-ring">${icons.plus}</span><span class="upload-title">${effect.input_image_count === 2 ? `${uploadNoun} ${index + 1}` : `添加${uploadNoun}`}</span><span class="upload-hint">JPG / PNG / WebP</span></span>`}</label>`
     }).join("")
     const variants = (generationAcceptanceRestricted() ? [variant] : effect.variants).map((item) => `<button class="duration-button" data-variant="${item.id}" aria-pressed="${item.id === variant?.id}"><b>${item.duration_seconds} 秒</b><small>${item.coin_cost} ✦</small></button>`).join("")
     const recommendedEffects = (generationAcceptanceRestricted() ? [] : effect.recommendations || []).map((slug) => effectBySlug(slug)).filter(Boolean).slice(0, 2)
@@ -901,7 +914,7 @@
     if (awaitingReview) disabled = true
     if (uploading) { buttonText = "正在上传照片"; disabled = true }
     if (state.isSubmitting) { buttonText = "正在提交"; disabled = true }
-    return shell(`<section class="page page-enter"><div class="detail-hero">${surface(effect, category)}<div class="detail-shade"></div><div class="detail-bar"><button class="icon-button" data-route="home">${icons.back}</button><button class="energy-pill" data-route="wallet">✦ ${state.wallet ? state.wallet.balance : "--"}</button></div><div class="hero-copy"><div class="eyeline">${esc(effect.title_en)}</div><h1>${esc(effect.title_zh)}</h1><p>${esc(effect.description || "上传照片，由 AI 生成自然流畅的动态时刻。")}</p></div></div><div class="generator-panel"><div class="panel-head"><div><h2>上传你的照片</h2><p>需要 ${effect.input_image_count} 张 · 正面清晰 · 避免遮挡</p></div><span class="data-badge">${effect.input_image_count === 2 ? "双图生成" : "单图生成"}</span></div><label class="upload-rights"><input type="checkbox" data-rights-confirmed ${state.rightsConfirmed ? "checked" : ""}><span>我有权使用这些素材；如含人物，已取得本人同意，并同意用于 AI 生成。</span></label><div class="upload-grid${effect.input_image_count === 2 ? " two" : ""}">${uploadTiles}</div>${state.uploadNotice ? `<p class="upload-review-note" role="status">${esc(state.uploadNotice)}</p>` : ""}${uploadReviewIssueNotices()}${awaitingReview ? `<div class="upload-review-actions"><p role="status">素材审核完成后才能提交生成；页面刷新后可恢复本账号的照片。</p><button class="secondary-button" data-refresh-upload-reviews ${state.uploadReviewRefreshing ? "disabled" : ""}>${state.uploadReviewRefreshing ? "正在查询…" : "刷新素材审核状态"}</button></div>` : ""}<div class="duration-wrap"><div class="field-label">选择时长 <span>实际金币价格</span></div><div class="duration-group">${variants}</div></div><div class="balance-line"><div><span>本次消耗</span><b>${variant?.coin_cost ?? "--"} ✦</b></div><div><span>剩余余额</span><b class="${state.appUser && !enough ? "insufficient" : ""}">${state.wallet ? state.wallet.balance : "登录后查看"} ${state.wallet ? "✦" : ""}</b></div><div><span>今日 / 并发可用</span><b>${state.wallet ? `${state.wallet.daily_remaining} / ${state.wallet.concurrent_remaining}` : "-- / --"}</b></div></div><button class="generate-button" data-generate ${disabled ? "disabled" : ""}>${buttonText}<small>${variant ? `${variant.coin_cost} ✦` : ""}</small></button></div>${recommendations ? `<div class="subsection"><div class="subsection-head"><h2>${esc(effect.recommendation_label || "同类推荐")}</h2><span>${recommendedEffects.length} 个效果</span></div><div class="recommend-grid">${recommendations}</div></div>` : ""}</section>`, "")
+    return shell(`<section class="page page-enter"><div class="detail-hero">${surface(effect, category)}<div class="detail-shade"></div><div class="detail-bar"><button class="icon-button" data-route="home">${icons.back}</button><button class="energy-pill" data-route="wallet">✦ ${state.wallet ? state.wallet.balance : "--"}</button></div><div class="hero-copy"><div class="eyeline">${esc(effect.title_en)}</div><h1>${esc(effect.title_zh)}</h1><p>${esc(effect.description || "上传素材，由 AI 生成自然流畅的动态时刻。")}</p></div></div><div class="generator-panel"><div class="panel-head"><div><h2>${esc(uploadTitle)}</h2><p>需要 ${effect.input_image_count} 张 · ${esc(uploadHint)}</p></div><span class="data-badge">${effect.input_image_count === 2 ? "双图生成" : "单图生成"}</span></div><label class="upload-rights"><input type="checkbox" data-rights-confirmed ${state.rightsConfirmed ? "checked" : ""}><span>${esc(rightsCopy)}</span></label><div class="upload-grid${effect.input_image_count === 2 ? " two" : ""}">${uploadTiles}</div>${state.uploadNotice ? `<p class="upload-review-note" role="status">${esc(state.uploadNotice)}</p>` : ""}${uploadReviewIssueNotices()}${awaitingReview ? `<div class="upload-review-actions"><p role="status">素材审核完成后才能提交生成；页面刷新后可恢复本账号的素材。</p><button class="secondary-button" data-refresh-upload-reviews ${state.uploadReviewRefreshing ? "disabled" : ""}>${state.uploadReviewRefreshing ? "正在查询…" : "刷新素材审核状态"}</button></div>` : ""}<div class="duration-wrap"><div class="field-label">选择时长 <span>实际金币价格</span></div><div class="duration-group">${variants}</div></div><div class="balance-line"><div><span>本次消耗</span><b>${variant?.coin_cost ?? "--"} ✦</b></div><div><span>剩余余额</span><b class="${state.appUser && !enough ? "insufficient" : ""}">${state.wallet ? state.wallet.balance : "登录后查看"} ${state.wallet ? "✦" : ""}</b></div><div><span>今日 / 并发可用</span><b>${state.wallet ? `${state.wallet.daily_remaining} / ${state.wallet.concurrent_remaining}` : "-- / --"}</b></div></div><button class="generate-button" data-generate ${disabled ? "disabled" : ""}>${buttonText}<small>${variant ? `${variant.coin_cost} ✦` : ""}</small></button></div>${recommendations ? `<div class="subsection"><div class="subsection-head"><h2>${esc(effect.recommendation_label || "同类推荐")}</h2><span>${recommendedEffects.length} 个效果</span></div><div class="recommend-grid">${recommendations}</div></div>` : ""}</section>`, "")
   }
 
   function taskVisual(task) {
@@ -996,10 +1009,19 @@
           : "New recharge is closed and no packages are available for purchase. Contact support about historical orders, credit balances, or refunds. Do not repay a historical order that is still pending. Features and prices will be announced if the service reopens. Contact support with your order ID for manual refund review under applicable rules and legal rights. Refunds, disputes and reversals may affect future service; historical records remain available."
       )],
     }
-    const [title, copy] = texts[kind]
+    const [title, baseCopy] = texts[kind]
+    const copy = kind === "terms" && creativeThemes.some((item) => publicCreativeEffects(item.id).length)
+      ? baseCopy.replace(
+        "原创角色、宠物和物品创意主题仍在设计中，尚未开放生成。",
+        "原创角色、宠物和物品创意主题仅在对应效果展示于目录且上传、生成均开放时提供创作；其他主题仍为流程演示。首期新主题不接受真人肖像。"
+      ).replace(
+        "Original-character, pet, and object themes are still in design and are not available for generation.",
+        "Original-character, pet, and object themes are available only for effects shown in the catalog while uploads and generation are open. Other themes remain previews. New themes do not accept real-person likenesses."
+      )
+      : baseCopy
     const labelDisclosure = kind === "terms" ? `<p class="screen-copy">新生成视频在起始画面显示“AI生成”，播放页持续提示，导出 MP4 写入可核验的 AIGC 元数据。请保留这些标识；分享时主动声明内容由 AI 生成。</p><p class="screen-copy">Newly generated videos show an AI-generated label at the opening, keep a playback notice, and include traceable AIGC metadata in the exported MP4. Keep these labels and disclose AI generation when sharing.</p>` : ""
     const support = supportEmail()
-    return shell(`<section class="page screen-page">${header()}<h1 class="screen-title">${esc(title)}</h1><div class="profile-card"><p class="screen-copy">${esc(copy)}</p>${labelDisclosure}<p class="screen-copy">${paymentText("客服", "Support")}: <a href="mailto:${esc(support)}">${esc(support)}</a></p><p class="screen-copy">2026-12-05</p></div><button class="secondary-button" data-route="home">${paymentText("返回首页", "Back to home")}</button></section>`)
+    return shell(`<section class="page screen-page">${header()}<h1 class="screen-title">${esc(title)}</h1><div class="profile-card"><p class="screen-copy">${esc(copy)}</p>${labelDisclosure}<p class="screen-copy">${paymentText("客服", "Support")}: <a href="mailto:${esc(support)}">${esc(support)}</a></p><p class="screen-copy">2026-12-07</p></div><button class="secondary-button" data-route="home">${paymentText("返回首页", "Back to home")}</button></section>`)
   }
 
   function stopAuthMountWatch() {
@@ -1277,9 +1299,12 @@
     if (generationAcceptanceRestricted() && (!generationAcceptanceAllowed() || index !== 0 || !selectedVariant(effectBySlug(route().params.get("video")) || allEffects()[0]))) return
     if (!requireAuth(location.hash)) return
     if (state.uploads.some((entry) => entry?.pending)) return
-    if (!state.rightsConfirmed) return toast("请先确认你有权使用素材，并已取得相关人物同意", true)
     const effect = effectBySlug(route().params.get("video")) || allEffects()[0]
     if (!effect?.id) return toast("当前效果不可用，请刷新效果目录", true)
+    const creativeTheme = creativeThemes.find((item) => item.id === categoryFor(effect)?.slug)
+    if (!state.rightsConfirmed) return toast(creativeTheme
+      ? "请先确认素材使用权，且素材不含真人肖像、未授权角色或品牌形象"
+      : "请先确认你有权使用素材，并已取得相关人物同意", true)
     if (!file?.type.startsWith("image/")) return toast("请选择 JPG、PNG 或 WebP 图片", true)
     const previousPreview = state.uploads[index]?.preview
     const preview = URL.createObjectURL(file)
@@ -1294,7 +1319,8 @@
       if (previousPreview) URL.revokeObjectURL(previousPreview)
       state.uploads[index] = { ...payload, preview }
       rememberUploads()
-      toast(payload.review_status === "pending" ? `照片 ${index + 1} 已上传，等待素材审核` : `照片 ${index + 1} 上传成功`)
+      const noun = creativeTheme ? "素材" : "照片"
+      toast(payload.review_status === "pending" ? `${noun} ${index + 1} 已上传，等待素材审核` : `${noun} ${index + 1} 上传成功`)
     } catch (error) {
       URL.revokeObjectURL(preview)
       state.uploads[index] = null
