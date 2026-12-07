@@ -12,16 +12,22 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, delete
+from sqlmodel import Session, delete, select
 
+from app.api.routes import admin_video_tasks as admin_video_tasks_module
 from app.api.routes import app_video_tasks as app_video_tasks_module
 from app.core.config import settings
-from app.models import AppUpload, AppVideoTask, AppVideoTaskWebhookEvent
+from app.models import (
+    AppAdminOperationLog,
+    AppUpload,
+    AppVideoTask,
+    AppVideoTaskWebhookEvent,
+)
 from app.services.replicate_video import (
     ReplicateAPIError,
     ReplicateConfigurationError,
 )
-from app.services.storage import ImageStorageError, StoredVideo
+from app.services.storage import ImageStorageError, StoredVideo, VideoStream
 from app.services.video_generation import VideoTaskStatus, VideoTaskSubmission
 from app.workers.video_tasks import process_next_video_task
 from tests.utils.app_user import app_authentication_headers
@@ -112,6 +118,15 @@ class FakeVideoStorage:
         assert object_key == self.stored_object_key
         assert expires_in == settings.R2_VIDEO_PLAYBACK_URL_EXPIRE_SECONDS
         return "https://private-r2.example/video.mp4?signed=1"
+
+    def open_video(self, object_key: str) -> VideoStream:
+        assert object_key == self.stored_object_key
+        assert self.stored_content is not None
+        return VideoStream(
+            chunks=iter((self.stored_content,)),
+            close=lambda: None,
+            size=len(self.stored_content),
+        )
 
     def delete_object(self, object_key: str) -> None:
         self.deleted.append(object_key)
@@ -564,6 +579,7 @@ def test_effect_task_double_image_debit_idempotency_concurrency_and_refund(
 
 def test_mocked_upload_prediction_webhook_worker_and_playback_flow(
     client: TestClient,
+    db: Session,
     monkeypatch: pytest.MonkeyPatch,
     superuser_token_headers: dict[str, str],
 ) -> None:
@@ -684,6 +700,7 @@ def test_mocked_upload_prediction_webhook_worker_and_playback_flow(
     assert storage.stored_content == MP4_BYTES
 
     monkeypatch.setattr(app_video_tasks_module, "get_image_storage", lambda: storage)
+    monkeypatch.setattr(admin_video_tasks_module, "get_image_storage", lambda: storage)
     task_response = client.get(
         f"{settings.API_V1_STR}/app/video-tasks/{created['id']}",
         headers=headers,
@@ -699,14 +716,45 @@ def test_mocked_upload_prediction_webhook_worker_and_playback_flow(
         ).status_code
         == 409
     )
-    reviewed = client.post(
-        f"{settings.API_V1_STR}/admin/app/video-tasks/{created['id']}/content-review",
+    admin_task_root = f"{settings.API_V1_STR}/admin/app/video-tasks/{created['id']}"
+    review_body = {
+        "decision": "approve",
+        "reason": "Reviewed synthetic video for test",
+        "idempotency_key": str(uuid.uuid4()),
+    }
+    blocked = client.post(
+        admin_task_root + "/content-review",
         headers=superuser_token_headers,
-        json={
-            "decision": "approve",
-            "reason": "Reviewed synthetic video for test",
-            "idempotency_key": str(uuid.uuid4()),
-        },
+        json=review_body,
+    )
+    assert blocked.status_code == 409
+    preview = client.get(
+        admin_task_root + "/review-video", headers=superuser_token_headers
+    )
+    assert preview.status_code == 200 and preview.content == MP4_BYTES
+    preview_log = db.exec(
+        select(AppAdminOperationLog).where(
+            AppAdminOperationLog.target_id == uuid.UUID(created["id"]),
+            AppAdminOperationLog.action == "video_task.review_video_opened",
+        )
+    ).one()
+    preview_log.created_at = datetime.now(UTC) - timedelta(minutes=16)
+    db.add(preview_log)
+    db.commit()
+    stale = client.post(
+        admin_task_root + "/content-review",
+        headers=superuser_token_headers,
+        json=review_body,
+    )
+    assert stale.status_code == 409
+    refreshed_preview = client.get(
+        admin_task_root + "/review-video", headers=superuser_token_headers
+    )
+    assert refreshed_preview.status_code == 200
+    reviewed = client.post(
+        admin_task_root + "/content-review",
+        headers=superuser_token_headers,
+        json=review_body,
     )
     assert reviewed.status_code == 200, reviewed.text
     assert reviewed.json()["delivery_review_status"] == "approved"

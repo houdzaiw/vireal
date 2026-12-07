@@ -220,7 +220,11 @@ def read_video_task(session: SessionDep, task_id: uuid.UUID) -> AdminVideoTaskPu
 
 
 @router.get("/{task_id}/review-video", response_class=StreamingResponse)
-def read_video_for_review(session: SessionDep, task_id: uuid.UUID) -> StreamingResponse:
+def read_video_for_review(
+    session: SessionDep,
+    task_id: uuid.UUID,
+    current_admin: User = Depends(get_current_active_superuser),
+) -> StreamingResponse:
     task = session.get(AppVideoTask, task_id)
     if task is None:
         raise HTTPException(404, "Video task not found")
@@ -235,6 +239,18 @@ def read_video_for_review(session: SessionDep, task_id: uuid.UUID) -> StreamingR
         video = get_image_storage().open_video(task.output_object_key)
     except ImageStorageError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
+    try:
+        crud.create_app_admin_operation_log(
+            session=session,
+            admin_user=current_admin,
+            action="video_task.review_video_opened",
+            target_type="video_task",
+            target_id=task.id,
+            summary="Private output video preview opened",
+        )
+    except Exception:
+        video.close()
+        raise
     return StreamingResponse(
         video.chunks,
         media_type="video/mp4",
@@ -291,6 +307,17 @@ def review_video_delivery(
         task.error = "作品未通过内容审核"
         task.delivery_review_status = "rejected"
     else:
+        preview = session.exec(
+            select(AppAdminOperationLog.id).where(
+                AppAdminOperationLog.admin_user_id == current_admin.id,
+                AppAdminOperationLog.target_type == "video_task",
+                AppAdminOperationLog.target_id == task.id,
+                AppAdminOperationLog.action == "video_task.review_video_opened",
+                col(AppAdminOperationLog.created_at) >= now - timedelta(minutes=15),
+            )
+        ).first()
+        if preview is None:
+            raise HTTPException(409, "Open the private video before approval")
         task.delivery_review_status = "approved"
     task.delivery_reviewed_at = now
     task.delivery_reviewed_by_admin_id = current_admin.id
