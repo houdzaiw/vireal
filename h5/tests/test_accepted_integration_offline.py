@@ -607,6 +607,7 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "backend/app/services/staging_login_acceptance.py",
                 "backend/tests/api/routes/test_staging_login_acceptance.py",
                 "h5/src/vireal-app.js",
+                "h5/src/creative-preview.js",
                 "h5/outputs/vireal-wan-video-h5/prototype/vireal-auth.js",
                 "h5/package.json",
                 "h5/tests/browser/vireal-v1.2.spec.ts",
