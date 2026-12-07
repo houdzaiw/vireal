@@ -634,6 +634,12 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "backend/tests/api/routes/test_input_upload_review.py",
                 "backend/tests/api/routes/test_generation_acceptance.py",
                 "backend/tests/api/routes/test_internal_acceptance.py",
+                # Reviewed single-image creative model candidate and its
+                # exact provider schema; no effect is published by these files.
+                "backend/app/services/replicate_video.py",
+                "backend/app/services/effect_validation.py",
+                "backend/tests/services/test_replicate_video.py",
+                "backend/tests/services/test_effect_validation.py",
                 "frontend/src/routes/_layout/upload-reviews.tsx",
                 "frontend/src/components/Sidebar/AppSidebar.tsx",
                 "frontend/src/routeTree.gen.ts",
