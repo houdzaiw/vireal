@@ -103,6 +103,8 @@ H5 另提供独立的静态创意预览构建：在 `h5/` 运行 `VIREAL_CREATIV
 
 2026-12-07 只读模型初筛：[Wan 2.7 R2V 的模型说明](https://replicate.com/wan-video/wan-2.7-r2v/readme)描述其支持角色、物品的参考图短视频，2–10 秒；[API 规格](https://replicate.com/wan-video/wan-2.7-r2v/api/schema)当前显示按输出秒数计费约 $0.10/秒，5 秒基础模型费用约 $0.50，尚未计入失败重试、审核、存储和交付成本。这使它成为首个新主题的**待测候选**，不是质量、商用许可或盈利能力已通过的结论。[Replicate 条款](https://replicate.com/terms)仍要求逐一遵守模型自身的第三方许可，[可接受使用政策](https://replicate.com/acceptable-use-policy)禁止侵权等用途。尚未用有权素材实际生成、确认该具体模型的商用许可或记录成功率；在此之前不创建公开可售效果。
 
+2026-12-07 本机隔离 PostgreSQL 演练：从历史记录中的候选旧修订 `c5d6e7f8a9b0` 迁移到当前 `8c1d2e3f4a5b` 成功；旧目录中 6 个 `kiss-*` / `romance-*` 效果归档并停用，2 个旧分类停用，其余 12 个效果保持启用，上传与成片审核字段存在。演练使用临时 Unix socket 数据库，结束后已关闭进程。Railway API 与 Worker 仍分别运行 11 月 21 日及 11 月 4 日的旧部署；两者的预发布环境变量均显示注册与生成提交关闭，数据库 URL 带 `sslmode=verify-full`、`channel_binding=require`、TLS 1.2 最低版本及根证书参数。这些是变量元数据和本地迁移结果，尚未证明真实预发布数据库修订、有效 TLS 会话、备份恢复或 API/Worker 运行兼容。静态预览的最新 Pages Preview 版本 `f17c7b6` 已通过公开响应只读验证；集成主域尚未更新。
+
 另一个首测候选是 [Wan 2.2 I2V A14B](https://replicate.com/wan-video/wan-2.2-i2v-a14b)：其[模型说明](https://replicate.com/wan-video/wan-2.2-i2v-a14b/readme)写明 Apache 2.0 许可，Replicate 页面明确标为可商用输出；[输入规格](https://replicate.com/wan-video/wan-2.2-i2v-a14b/api/schema)支持单张图片、81 帧和 16 fps，约 5 秒。[当前价格](https://replicate.com/wan-video/wan-2.2-i2v-a14b)为 720p 每条 $1、480p 每条 $0.40。开发分支仅增加了单图、5 秒、720p 的服务端适配器和效果参数白名单；未创建或发布新效果，也未产生模型调用。实际商用仍需核对服务条款、输入权利、审核、质量、失败率与完整单位成本；价格会变动，正式报价前必须重查。
 
 旧免费生成接口仅保留本地开发用途；预发布与生产均返回 410，避免绕过新的商品和审核链路。
