@@ -811,14 +811,28 @@
     { id: "object", number: "03", title: "物品脑洞", copy: "让玩具和日常物品成为短片主角", material: "自己拍摄或已获授权的玩具、杯子等物品照片", example: "一只杯子开心转圈", actions: ["转圈", "轻跳"], art: '<svg viewBox="0 0 240 220" role="img" aria-label="原创杯子插画"><circle cx="120" cy="112" r="86" fill="#9fe5de" opacity=".12"/><path d="M62 69h113l-12 101q-42 35-88 0z" fill="#8bded9"/><path d="M176 83q29 0 25 30-2 19-33 23" fill="none" stroke="#8bded9" stroke-width="13"/><circle cx="102" cy="113" r="5" fill="#1e5962"/><circle cx="139" cy="113" r="5" fill="#1e5962"/><path d="M108 134q13 13 25 0" fill="none" stroke="#1e5962" stroke-width="4" stroke-linecap="round"/><path d="M73 184h92" stroke="#cff8ee" stroke-width="9" stroke-linecap="round"/></svg>' },
   ]
 
+  function publicCreativeEffects(themeId) {
+    if (state.commerceStatus !== "ready" || !uploadsAllowed() || !generationAllowed()
+      || internalAcceptanceLanding || generationAcceptanceRestricted()) return []
+    const themeCategory = categories().find((item) => item.slug === themeId)
+    return (themeCategory?.effects || []).filter((effect) => effect.preview_video_url && effect.variants?.length)
+  }
+
   function homePage() {
-    const category = activeCategory()
-    const categoryTabs = categories().map((item) => `<button class="segment" role="tab" data-category="${esc(item.slug)}" aria-selected="${item.slug === category?.slug}">${esc(item.name_zh)}</button>`).join("")
+    const creativeLive = creativeThemes.some((item) => publicCreativeEffects(item.id).length)
+    const homeCategories = creativeLive
+      ? categories().filter((item) => publicCreativeEffects(item.slug).length)
+      : categories()
+    const category = homeCategories.find((item) => item.slug === state.categorySlug) || homeCategories[0]
+    const categoryTabs = homeCategories.map((item) => `<button class="segment" role="tab" data-category="${esc(item.slug)}" aria-selected="${item.slug === category?.slug}">${esc(item.name_zh)}</button>`).join("")
     const cards = (category?.effects || []).map((effect, index) => {
       const lowest = Math.min(...effect.variants.map((variant) => variant.coin_cost))
       return `<button class="effect-card" data-effect="${esc(effect.slug)}">${surface(effect, category, index)}<span class="card-shade"></span><span class="play-orb">${icons.play}</span><span class="card-meta"><small>${esc(effect.title_en)}</small><h2>${esc(effect.title_zh)}</h2><p>${effect.input_image_count} 张照片 · ${lowest} ✦ 起</p></span></button>`
     }).join("")
-    const concepts = creativeThemes.map(({ id, number, title, copy }) => `<button class="concept-card" data-concept="${id}" aria-label="查看${title}创作流程"><span class="concept-number">${number}</span><span class="concept-status">流程演示</span><strong>${title}</strong><p>${copy}</p><span class="concept-link">查看方案 ${icons.arrow}</span></button>`).join("")
+    const concepts = creativeThemes.map(({ id, number, title, copy }) => {
+      const count = publicCreativeEffects(id).length
+      return `<button class="concept-card" data-concept="${id}" aria-label="查看${title}创作流程"><span class="concept-number">${number}</span><span class="concept-status">${count ? `已开放 ${count} 个效果` : "流程演示"}</span><strong>${title}</strong><p>${copy}</p><span class="concept-link">${count ? "查看效果" : "查看方案"} ${icons.arrow}</span></button>`
+    }).join("")
     const catalogAvailable = state.commerceStatus === "ready"
       && ((uploadsAllowed() && generationAllowed())
         || (internalAcceptanceLanding && state.commerce?.internal_sign_in_enabled === true)
@@ -827,16 +841,26 @@
       ? `<div class="empty-panel" data-creative-preview-closed><h2>首批创作效果筹备中</h2><p>目前仅开放流程预览；暂不接收照片、生成任务或付款。</p></div>`
       : state.catalogError
       ? `<div class="catalog-error">现有目录暂时无法读取<br>${esc(state.catalogError)}<br><button class="secondary-button" data-retry-catalog>重新加载</button></div>`
-      : `<div class="segmented-scroll" role="tablist">${categoryTabs}</div><div class="section-head"><div><div class="category-meta">${esc(category?.name_en || "")} / ${category?.effects?.length || 0} AI MOTIONS</div><h2>现有内部验收效果</h2></div></div>${cards ? `<div class="effect-grid">${cards}</div>` : `<div class="empty-panel">${icons.layers}<h2>${state.catalog ? "该分类暂无效果" : "正在读取现有目录"}</h2><p>新主题完成测试和审核后会在这里展示。</p></div>`}`
-    return shell(`<section class="page home-page page-enter">${header()}<div class="creative-intro"><span class="creative-kicker">VIREAL / CREATIVE STUDIO</span><h1>让好玩的想法<br><span>动起来</span></h1><p>用原创角色、宠物和日常物品创作轻松短动画。先体验创作流程；新效果尚未开放上传或生成。</p></div><div class="concept-grid" aria-label="创作主题流程演示">${concepts}</div>${catalogSection}</section>`, "home")
+      : `<div class="segmented-scroll" role="tablist">${categoryTabs}</div><div class="section-head"><div><div class="category-meta">${esc(category?.name_en || "")} / ${category?.effects?.length || 0} AI MOTIONS</div><h2>${creativeLive ? "已开放创作效果" : "现有内部验收效果"}</h2></div></div>${cards ? `<div class="effect-grid">${cards}</div>` : `<div class="empty-panel">${icons.layers}<h2>${state.catalog ? "该分类暂无效果" : "正在读取现有目录"}</h2><p>新主题完成测试和审核后会在这里展示。</p></div>`}`
+    return shell(`<section class="page home-page page-enter">${header()}<div class="creative-intro"><span class="creative-kicker">VIREAL / CREATIVE STUDIO</span><h1>让好玩的想法<br><span>动起来</span></h1><p>用原创角色、宠物和日常物品创作轻松短动画。${creativeLive ? "已开放的效果可查看视频预览并按审核规则创作；其他主题仍可体验流程演示。" : "先体验创作流程；新效果尚未开放上传或生成。"}</p></div><div class="concept-grid" aria-label="创作主题流程演示">${concepts}</div>${catalogSection}</section>`, "home")
   }
 
   function conceptPage(params) {
     const theme = creativeThemes.find((item) => item.id === params.get("theme")) || creativeThemes[0]
+    const liveEffects = publicCreativeEffects(theme.id)
+    const themeCategory = categories().find((item) => item.slug === theme.id)
     const action = theme.actions.includes(params.get("action")) ? params.get("action") : theme.actions[0]
     const motionClass = action === "挥手" ? "motion-wave" : action === "歪头" ? "motion-tilt" : action === "转圈" ? "motion-turn" : "motion-hop"
     const options = theme.actions.map((item) => `<button class="concept-action${item === action ? " selected" : ""}" data-concept-action="${esc(item)}" aria-pressed="${item === action}">${esc(item)}</button>`).join("")
-    return shell(`<section class="page screen-page concept-page page-enter">${header()}<button class="concept-back" data-route="home">${icons.back} 返回发现</button><div class="concept-eyebrow">PREVIEW / ${theme.number}</div><h1 class="screen-title">${theme.title}</h1><p class="concept-lead">${theme.copy}</p><div class="concept-stage ${motionClass}"><span class="stage-label">界面动效示意 · 非 AI 生成结果</span><div class="concept-art">${theme.art}</div><span class="stage-caption">${theme.example}</span></div><div class="concept-actions" role="group" aria-label="示意动作">${options}</div><div class="concept-section"><h2>创作流程</h2><ol class="concept-steps"><li><span>01</span><div><strong>准备素材</strong><p>${theme.material}</p></div></li><li><span>02</span><div><strong>选择动作</strong><p>拟从测试通过的固定动作中选择，不输入自由指令。</p></div></li><li><span>03</span><div><strong>审核与生成</strong><p>素材与结果通过审核后，才允许生成、保存或分享。</p></div></li></ol></div><div class="concept-guard"><strong>预发布阶段</strong><p>这是一页产品流程演示。尚未接收照片，也不会提交生成任务或扣费。真人肖像、未授权角色与品牌形象不在首期素材范围内。</p></div><button class="secondary-button concept-return" data-route="home">返回探索其他主题</button></section>`, "home")
+    const availableCards = liveEffects.map((effect, index) => {
+      const lowest = Math.min(...effect.variants.map((variant) => variant.coin_cost))
+      return `<button class="effect-card" data-effect="${esc(effect.slug)}">${surface(effect, themeCategory, index)}<span class="card-shade"></span><span class="play-orb">${icons.play}</span><span class="card-meta"><small>${esc(effect.title_en)}</small><h2>${esc(effect.title_zh)}</h2><p>${effect.input_image_count} 张素材 · ${lowest} ✦ 起</p></span></button>`
+    }).join("")
+    const availableSection = liveEffects.length ? `<div class="concept-section"><h2>已开放效果</h2><p>以下效果提供视频预览；点击后查看素材要求、时长和实际价格。</p><div class="effect-grid">${availableCards}</div></div>` : ""
+    const guard = liveEffects.length
+      ? "上方动效仅为界面示意，并非 AI 生成结果。下方效果以各自视频预览为准；上传和生成仍受服务状态与审核规则限制。真人肖像、未授权角色与品牌形象不在首期素材范围内。"
+      : "这是一页产品流程演示。尚未接收照片，也不会提交生成任务或扣费。真人肖像、未授权角色与品牌形象不在首期素材范围内。"
+    return shell(`<section class="page screen-page concept-page page-enter">${header()}<button class="concept-back" data-route="home">${icons.back} 返回发现</button><div class="concept-eyebrow">PREVIEW / ${theme.number}</div><h1 class="screen-title">${theme.title}</h1><p class="concept-lead">${theme.copy}</p><div class="concept-stage ${motionClass}"><span class="stage-label">界面动效示意 · 非 AI 生成结果</span><div class="concept-art">${theme.art}</div><span class="stage-caption">${theme.example}</span></div><div class="concept-actions" role="group" aria-label="示意动作">${options}</div><div class="concept-section"><h2>创作流程</h2><ol class="concept-steps"><li><span>01</span><div><strong>准备素材</strong><p>${theme.material}</p></div></li><li><span>02</span><div><strong>选择动作</strong><p>${liveEffects.length ? "从已开放效果中选择固定动作，不输入自由指令。" : "拟从测试通过的固定动作中选择，不输入自由指令。"}</p></div></li><li><span>03</span><div><strong>审核与生成</strong><p>素材审核通过后才能生成；结果审核通过后才能保存或分享。</p></div></li></ol></div>${availableSection}<div class="concept-guard"><strong>${liveEffects.length ? "创作说明" : "预发布阶段"}</strong><p>${guard}</p></div><button class="secondary-button concept-return" data-route="home">返回探索其他主题</button></section>`, "home")
   }
 
   function generatePage(params) {

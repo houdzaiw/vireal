@@ -581,6 +581,10 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 # Reviewed creative reposition: retired intimacy effects stay
                 # inaccessible, while new themes remain visibly in design.
                 "backend/app/api/routes/app_catalog.py",
+                # New creative effects need an active preview at publish time
+                # and while the public catalog and generation routes serve them.
+                "backend/app/api/routes/admin_catalog.py",
+                "backend/tests/api/routes/test_effect_catalog_wallet.py",
                 "backend/app/alembic/versions/4d3e2f1a0b9c_retire_intimacy_effects.py",
                 "backend/tests/api/routes/test_live_acceptance_access.py",
                 "docs/creative-reposition-20261205.md",

@@ -160,6 +160,51 @@ test("closed creative studio previews all themes without uploads or purchases", 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
+test("approved creative catalog links a theme preview to its real effect only while creation is open", async ({ page }) => {
+  await mockPublicApi(page)
+  const characterEffect = {
+    ...catalog.categories[1].effects[0], id: "character-1", category_id: "category-character",
+    category_slug: "character", slug: "character-wave", title_zh: "纸片角色挥手",
+    title_en: "CHARACTER WAVE", input_image_count: 1,
+    preview_video_url: "/api/v1/app/media-assets/character-preview",
+  }
+  const creativeCatalog = { categories: [catalog.categories[1], {
+    ...catalog.categories[1], id: "category-character", slug: "character",
+    name_zh: "原创角色", name_en: "CHARACTER", effects: [characterEffect],
+  }] }
+  await page.route("https://api.example.com/api/v1/app/effect-catalog", route => route.fulfill({ json: creativeCatalog }))
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: true, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: false, generation_enabled: false, products: [],
+  } }))
+  await page.goto("/#concept?theme=character")
+  await expect(page.getByRole("heading", { name: "原创角色" })).toBeVisible()
+  await expect(page.locator(".concept-page [data-effect]")).toHaveCount(0)
+
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: true, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: true, generation_enabled: true, products: [],
+  } }))
+  await page.route("https://api.example.com/api/v1/app/effect-catalog", route => route.fulfill({ json: {
+    categories: [{ ...creativeCatalog.categories[1], effects: [{ ...characterEffect, preview_video_url: null }] }],
+  } }))
+  await page.reload()
+  await expect(page.locator(".concept-page [data-effect]")).toHaveCount(0)
+
+  await page.route("https://api.example.com/api/v1/app/effect-catalog", route => route.fulfill({ json: creativeCatalog }))
+  await page.reload()
+  await page.goto("/#home")
+  await expect(page.getByText("已开放的效果可查看视频预览并按审核规则创作；", { exact: false })).toBeVisible()
+  await expect(page.locator(".segment")).toHaveCount(1)
+  await expect(page.locator(".effect-card[data-effect='dance-1']")).toHaveCount(0)
+  await page.locator("[data-concept='character']").click()
+  await expect(page.getByRole("heading", { name: "已开放效果" })).toBeVisible()
+  await expect(page.locator(".concept-page [data-effect='character-wave']")).toBeVisible()
+  await expect(page.getByText("界面动效示意 · 非 AI 生成结果")).toBeVisible()
+  await page.locator(".concept-page [data-effect='character-wave']").click()
+  await expect(page.getByRole("heading", { name: "纸片角色挥手" })).toBeVisible()
+})
+
 test("refund help follows the live recharge gate instead of advertising old prices", async ({ page }) => {
   await mockPublicApi(page)
   await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {

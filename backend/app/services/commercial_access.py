@@ -10,7 +10,15 @@ from fastapi import HTTPException, Request
 from sqlmodel import Session, col, select
 
 from app.core.config import settings
-from app.models import AppOrder, AppUser, AppUserIdentity, AppUserSession
+from app.models import (
+    AppEffect,
+    AppEffectCategory,
+    AppManagedMediaAsset,
+    AppOrder,
+    AppUser,
+    AppUserIdentity,
+    AppUserSession,
+)
 from app.services.app_identity import hash_clerk_session_id
 from app.services.clerk_auth import (
     ClerkAPIError,
@@ -24,6 +32,7 @@ from app.services.clerk_auth import (
 # Clerk subject and business user ID; this does not move any historical order.
 PAYMENT_ONLY_EMAIL = "li522903183@163.com"
 PAYMENT_ONLY_COUNTRIES = frozenset({"CN", "HK"})
+CREATIVE_CATEGORY_SLUGS = frozenset({"character", "pet", "object"})
 
 
 def payment_only_acceptance_enabled() -> bool:
@@ -150,6 +159,23 @@ def launch_effect_allowed(slug: str) -> bool:
     # Staging is a public preview origin too. Only local development can browse
     # the full legacy fixture catalog while new themes are being qualified.
     return settings.ENVIRONMENT == "local" or slug in settings.APP_LAUNCH_EFFECT_SLUGS
+
+
+def creative_effect_preview_available(
+    session: Session, effect: AppEffect, category: AppEffectCategory
+) -> bool:
+    """Require a live preview asset before a new creative theme can be sold."""
+    if category.slug not in CREATIVE_CATEGORY_SLUGS:
+        return True
+    if effect.preview_asset_id is None:
+        return False
+    asset = session.get(AppManagedMediaAsset, effect.preview_asset_id)
+    return bool(
+        asset is not None
+        and asset.kind == "preview_video"
+        and asset.status == "active"
+        and asset.deleted_at is None
+    )
 
 
 def acceptance_subject_allowed(*, subject: str, issuer: str) -> bool:

@@ -408,7 +408,8 @@ class VirealH5ProductionTests(unittest.TestCase):
         self.assertNotIn("API_SNAPSHOT", self.app)
 
     def test_catalog_supports_dynamic_category_and_effect_counts(self) -> None:
-        self.assertIn("categories().map", self.app)
+        self.assertIn("const homeCategories = creativeLive", self.app)
+        self.assertIn("homeCategories.map", self.app)
         self.assertIn("category?.effects || []", self.app)
         self.assertNotIn("slice(0, 3)", self.app)
 

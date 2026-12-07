@@ -71,6 +71,89 @@ def _variant_payload(
     }
 
 
+def test_creative_effect_requires_real_preview_before_publication(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    db: Session,
+) -> None:
+    category = client.post(
+        f"{settings.API_V1_STR}/admin/app/effect-categories",
+        headers=superuser_token_headers,
+        json=_category_payload("character"),
+    ).json()
+    effect = client.get(
+        f"{settings.API_V1_STR}/admin/app/effects",
+        params={"category_id": category["id"]},
+        headers=superuser_token_headers,
+    ).json()["data"][0]
+    client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants",
+        headers=superuser_token_headers,
+        json=_variant_payload(),
+    )
+    unpublished = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
+        headers=superuser_token_headers,
+    )
+    assert unpublished.status_code == 422
+    assert "preview video" in unpublished.json()["detail"]
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    assert not any(item["slug"] == "character" for item in catalog["categories"])
+
+    preview = client.post(
+        f"{settings.API_V1_STR}/admin/app/media-assets",
+        headers=superuser_token_headers,
+        data={"kind": "preview_video"},
+        files={"file": ("preview.mp4", b"\x00\x00\x00\x18ftypmp42video", "video/mp4")},
+    ).json()
+    poster = client.post(
+        f"{settings.API_V1_STR}/admin/app/media-assets",
+        headers=superuser_token_headers,
+        data={"kind": "poster"},
+        files={"file": ("poster.png", b"\x89PNG\r\n\x1a\nposter", "image/png")},
+    ).json()
+    updated = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"]),
+            "poster_asset_id": poster["id"],
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert updated.status_code == 200
+    published = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
+        headers=superuser_token_headers,
+    )
+    assert published.status_code == 200
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    creative = next(
+        item for item in catalog["categories"] if item["slug"] == "character"
+    )
+    assert creative["effects"][0]["preview_video_url"] == (
+        f"{settings.API_V1_STR}/app/media-assets/{preview['id']}"
+    )
+    asset = db.get(AppManagedMediaAsset, uuid.UUID(preview["id"]))
+    assert asset is not None
+    asset.status = "inactive"
+    db.add(asset)
+    db.commit()
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    assert not any(item["slug"] == "character" for item in catalog["categories"])
+    assert (
+        client.get(f"{settings.API_V1_STR}/app/effects/{effect['slug']}").status_code
+        == 404
+    )
+    assert (
+        client.get(
+            f"{settings.API_V1_STR}/app/media-assets/{poster['id']}",
+            follow_redirects=False,
+        ).status_code
+        == 404
+    )
+
+
 def test_admin_category_defaults_publish_validation_and_public_etag(
     client: TestClient,
     superuser_token_headers: dict[str, str],

@@ -17,7 +17,10 @@ from app.models import (
     AppEffectVariant,
     AppManagedMediaAsset,
 )
-from app.services.commercial_access import launch_effect_allowed
+from app.services.commercial_access import (
+    creative_effect_preview_available,
+    launch_effect_allowed,
+)
 from app.services.storage import ImageStorageError, get_image_storage
 
 router = APIRouter(prefix="/app", tags=["app effect catalog"])
@@ -156,7 +159,9 @@ def read_effect_catalog(
                 variants=variants_by_effect.get(effect.id, []),
             )
             for effect in effects
-            if variants_by_effect.get(effect.id) and launch_effect_allowed(effect.slug)
+            if variants_by_effect.get(effect.id)
+            and launch_effect_allowed(effect.slug)
+            and creative_effect_preview_available(session, effect, category)
         ]
         if public_effects:
             try:
@@ -191,7 +196,7 @@ def read_media_asset(*, session: SessionDep, asset_id: uuid.UUID) -> RedirectRes
     # An opaque asset ID is not publication authorization. Only sign media that
     # is still attached to an effect available through the current public catalog.
     statement = (
-        select(AppEffect.slug)
+        select(AppEffect, AppEffectCategory)
         .join(
             AppEffectCategory, col(AppEffect.category_id) == col(AppEffectCategory.id)
         )
@@ -213,7 +218,11 @@ def read_media_asset(*, session: SessionDep, asset_id: uuid.UUID) -> RedirectRes
         statement = statement.where(
             col(AppEffect.slug).in_(settings.APP_LAUNCH_EFFECT_SLUGS)
         )
-    if not any(launch_effect_allowed(slug) for slug in session.exec(statement).all()):
+    if not any(
+        launch_effect_allowed(effect.slug)
+        and creative_effect_preview_available(session, effect, category)
+        for effect, category in session.exec(statement).all()
+    ):
         raise HTTPException(status_code=404, detail="Media asset not found")
     try:
         url = get_image_storage().create_object_read_url(
@@ -240,7 +249,11 @@ def read_effect(*, session: SessionDep, slug: str) -> EffectPublic:
     if effect is None or not launch_effect_allowed(effect.slug):
         raise HTTPException(status_code=404, detail="Effect not found")
     category = session.get(AppEffectCategory, effect.category_id)
-    if category is None or not category.is_enabled:
+    if (
+        category is None
+        or not category.is_enabled
+        or not creative_effect_preview_available(session, effect, category)
+    ):
         raise HTTPException(status_code=404, detail="Effect not found")
     variants = _variants_by_effect(session).get(effect.id, [])
     if not variants:
