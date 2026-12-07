@@ -12,6 +12,8 @@
     { id: "object", number: "03", title: "物品脑洞", copy: "让玩具和日常物品成为短片主角", material: "自己拍摄或已获授权的玩具、杯子等物品照片", example: "一只杯子开心转圈", actions: ["转圈", "轻跳"], art: '<svg viewBox="0 0 240 220" role="img" aria-label="原创杯子插画"><circle cx="120" cy="112" r="86" fill="#9fe5de" opacity=".12"/><path d="M62 69h113l-12 101q-42 35-88 0z" fill="#8bded9"/><path d="M176 83q29 0 25 30-2 19-33 23" fill="none" stroke="#8bded9" stroke-width="13"/><circle cx="102" cy="113" r="5" fill="#1e5962"/><circle cx="139" cy="113" r="5" fill="#1e5962"/><path d="M108 134q13 13 25 0" fill="none" stroke="#1e5962" stroke-width="4" stroke-linecap="round"/><path d="M73 184h92" stroke="#cff8ee" stroke-width="9" stroke-linecap="round"/></svg>' },
   ]
   const app = document.getElementById("app")
+  let renderedPage = null
+  let requestedActionFocus = null
 
   function route() {
     const [name, query = ""] = (location.hash.slice(1) || "home").split("?")
@@ -58,9 +60,23 @@
 
   function render() {
     const current = route()
+    const page = current.name === "concept" ? `concept:${current.params.get("theme") || "character"}` : current.name
+    const focusedAction = requestedActionFocus || (app.contains(document.activeElement) && document.activeElement?.matches("[data-concept-action]")
+      ? document.activeElement.dataset.conceptAction : null)
+    requestedActionFocus = null
+    const headingWasFocused = app.contains(document.activeElement) && document.activeElement?.matches("h1")
     if (current.name === "concept") conceptPage(current.params)
     else if (current.name === "terms" || current.name === "privacy") legalPage(current.name)
     else homePage()
+    const routeChanged = page !== renderedPage
+    renderedPage = page
+    if (routeChanged || headingWasFocused) {
+      const heading = app.querySelector("h1")
+      if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }) }
+    } else if (focusedAction) {
+      const selected = [...app.querySelectorAll("[data-concept-action]")].find((button) => button.dataset.conceptAction === focusedAction)
+      selected?.focus({ preventScroll: true })
+    }
   }
 
   document.addEventListener("click", event => {
@@ -72,7 +88,11 @@
     if (actionButton) {
       const current = route()
       const theme = themes.find(item => item.id === current.params.get("theme"))
-      if (theme?.actions.includes(actionButton.dataset.conceptAction)) navigate("concept", { theme: theme.id, action: actionButton.dataset.conceptAction })
+      if (theme?.actions.includes(actionButton.dataset.conceptAction)) {
+        if (actionButton.getAttribute("aria-pressed") === "true") { actionButton.focus(); return }
+        requestedActionFocus = actionButton.dataset.conceptAction
+        navigate("concept", { theme: theme.id, action: actionButton.dataset.conceptAction })
+      }
     }
   })
   window.addEventListener("hashchange", render)

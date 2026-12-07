@@ -149,11 +149,12 @@ test("closed creative studio previews all themes without uploads or purchases", 
   await page.locator('[data-service-closed] .primary-button[data-route="home"]').click()
   for (const [theme, label] of [["character", "原创角色"], ["pet", "宠物趣事"], ["object", "物品脑洞"]]) {
     await page.locator(`[data-concept="${theme}"]`).click()
-    await expect(page.getByRole("heading", { name: label })).toBeVisible()
+    await expect(page.getByRole("heading", { name: label })).toBeFocused()
     await expect(page.getByText("界面动效示意 · 非 AI 生成结果")).toBeVisible()
     await expect(page.locator("input[type=file], [data-generate], paypal-button")).toHaveCount(0)
     await page.locator("[data-concept-action]").last().click()
     await expect(page.locator(".concept-stage.motion-hop")).toBeVisible()
+    await expect(page.locator("[data-concept-action].selected")).toBeFocused()
     await page.locator(".concept-back").click()
   }
   expect(mutations).toEqual([])

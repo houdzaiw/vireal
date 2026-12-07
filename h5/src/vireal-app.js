@@ -98,6 +98,8 @@
   let commerceVersion = 0
   let authSyncVersion = 0
   let syncingSessionId = ""
+  let renderedPage = null
+  let requestedActionFocus = null
 
   function currentAuth() {
     const clerk = window.VirealClerk
@@ -1141,10 +1143,27 @@
     const keepCheckout = current.name === "wallet" && paymentCheckout()
       && paypalMounts.get(checkoutRoot)?.context === paymentContext()
     if (!keepCheckout) releasePayPal(checkoutRoot)
+    const page = ["concept", "generate", "generation"].includes(current.name)
+      ? `${current.name}:${current.params.get("theme") || current.params.get("video") || current.params.get("id") || ""}`
+      : current.name
+    const active = document.activeElement
+    const focusedAction = requestedActionFocus || (app().contains(active) && active?.matches("[data-concept-action]")
+      ? active.dataset.conceptAction : null)
+    requestedActionFocus = null
+    const headingWasFocused = app().contains(active) && active?.matches("h1")
     app().innerHTML = (pages[current.name] || homePage)()
     if (state.appUser && ["generate", "wallet", "account"].includes(current.name)) app().querySelector(".page")?.insertAdjacentHTML("afterbegin", internalAcceptanceNotice())
     // Balance/order polling must not reinitialize the SDK or payment session.
     if (keepCheckout) document.getElementById("paypalCheckout")?.replaceWith(checkoutRoot)
+    const routeChanged = page !== renderedPage
+    renderedPage = page
+    if (!location.hash.startsWith("#/") && (routeChanged || headingWasFocused)) {
+      const heading = app().querySelector("h1")
+      if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }) }
+    } else if (focusedAction) {
+      const selected = [...app().querySelectorAll("[data-concept-action]")].find((button) => button.dataset.conceptAction === focusedAction)
+      selected?.focus({ preventScroll: true })
+    }
     document.querySelectorAll("video[autoplay], .effect-card video").forEach((video) => video.play?.().catch(() => {}))
   }
 
@@ -1597,7 +1616,12 @@
     const conceptButton = event.target.closest("[data-concept]")
     if (conceptButton) { navigate("concept", { theme: conceptButton.dataset.concept }); return }
     const conceptActionButton = event.target.closest("[data-concept-action]")
-    if (conceptActionButton) { navigate("concept", { theme: route().params.get("theme") || "character", action: conceptActionButton.dataset.conceptAction }); return }
+    if (conceptActionButton) {
+      if (conceptActionButton.getAttribute("aria-pressed") === "true") { conceptActionButton.focus(); return }
+      requestedActionFocus = conceptActionButton.dataset.conceptAction
+      navigate("concept", { theme: route().params.get("theme") || "character", action: conceptActionButton.dataset.conceptAction })
+      return
+    }
     const effectButton = event.target.closest("[data-effect]")
     if (effectButton) {
       const effect = effectBySlug(effectButton.dataset.effect)
