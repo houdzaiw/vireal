@@ -1,11 +1,12 @@
 from app.services.replicate_video import (
     MINIMAX_VIDEO_01_MODEL,
     SEEDANCE_R2V_MODEL,
+    WAN_I2V_MODEL,
     WAN_R2V_MODEL,
 )
 
 SUPPORTED_EFFECT_MODELS = frozenset(
-    {MINIMAX_VIDEO_01_MODEL, WAN_R2V_MODEL, SEEDANCE_R2V_MODEL}
+    {MINIMAX_VIDEO_01_MODEL, WAN_R2V_MODEL, WAN_I2V_MODEL, SEEDANCE_R2V_MODEL}
 )
 
 
@@ -30,6 +31,11 @@ def validate_effect_variant(
     elif model == WAN_R2V_MODEL:
         if not 1 <= input_image_count <= 5 or not 2 <= duration_seconds <= 10:
             raise ValueError("Wan requires 1–5 images and a 2–10 second duration")
+    elif model == WAN_I2V_MODEL:
+        if input_image_count != 1 or duration_seconds != 5:
+            raise ValueError("Wan I2V requires one image and a five-second duration")
+        if negative_prompt:
+            raise ValueError("Wan I2V does not accept a negative prompt")
     elif model == SEEDANCE_R2V_MODEL:
         if not 1 <= input_image_count <= 9 or not 2 <= duration_seconds <= 15:
             raise ValueError("Seedance requires 1–9 images and a 2–15 second duration")
@@ -40,7 +46,7 @@ def validate_effect_variant(
 def execution_type_for_model(model: str) -> str:
     if model == MINIMAX_VIDEO_01_MODEL:
         return "minimax"
-    if model == WAN_R2V_MODEL:
+    if model in {WAN_R2V_MODEL, WAN_I2V_MODEL}:
         return "wan"
     if model == SEEDANCE_R2V_MODEL:
         return "seedance"

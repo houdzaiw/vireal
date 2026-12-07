@@ -103,6 +103,8 @@ H5 另提供独立的静态创意预览构建：在 `h5/` 运行 `VIREAL_CREATIV
 
 2026-12-07 只读模型初筛：[Wan 2.7 R2V 的模型说明](https://replicate.com/wan-video/wan-2.7-r2v/readme)描述其支持角色、物品的参考图短视频，2–10 秒；[API 规格](https://replicate.com/wan-video/wan-2.7-r2v/api/schema)当前显示按输出秒数计费约 $0.10/秒，5 秒基础模型费用约 $0.50，尚未计入失败重试、审核、存储和交付成本。这使它成为首个新主题的**待测候选**，不是质量、商用许可或盈利能力已通过的结论。[Replicate 条款](https://replicate.com/terms)仍要求逐一遵守模型自身的第三方许可，[可接受使用政策](https://replicate.com/acceptable-use-policy)禁止侵权等用途。尚未用有权素材实际生成、确认该具体模型的商用许可或记录成功率；在此之前不创建公开可售效果。
 
+另一个首测候选是 [Wan 2.2 I2V A14B](https://replicate.com/wan-video/wan-2.2-i2v-a14b)：其[模型说明](https://replicate.com/wan-video/wan-2.2-i2v-a14b/readme)写明 Apache 2.0 许可，Replicate 页面明确标为可商用输出；[输入规格](https://replicate.com/wan-video/wan-2.2-i2v-a14b/api/schema)支持单张图片、81 帧和 16 fps，约 5 秒。[当前价格](https://replicate.com/wan-video/wan-2.2-i2v-a14b)为 720p 每条 $1、480p 每条 $0.40。开发分支仅增加了单图、5 秒、720p 的服务端适配器和效果参数白名单；未创建或发布新效果，也未产生模型调用。实际商用仍需核对服务条款、输入权利、审核、质量、失败率与完整单位成本；价格会变动，正式报价前必须重查。
+
 旧免费生成接口仅保留本地开发用途；预发布与生产均返回 410，避免绕过新的商品和审核链路。
 
 本轮隔离后端全量回归 1,149 项通过；H5 离线回归通过，新增“审核中不可交付”浏览器场景通过。原生客户端同步识别审核状态，避免共享 API 在预发布升级后显示错误的播放、下载和删除入口。

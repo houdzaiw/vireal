@@ -7,6 +7,7 @@ from app.services.effect_validation import (
 from app.services.replicate_video import (
     MINIMAX_VIDEO_01_MODEL,
     SEEDANCE_R2V_MODEL,
+    WAN_I2V_MODEL,
     WAN_R2V_MODEL,
 )
 
@@ -17,6 +18,7 @@ from app.services.replicate_video import (
         (MINIMAX_VIDEO_01_MODEL, 1, 5, "watermark"),
         (WAN_R2V_MODEL, 1, 2, "watermark"),
         (WAN_R2V_MODEL, 5, 10, None),
+        (WAN_I2V_MODEL, 1, 5, None),
         (SEEDANCE_R2V_MODEL, 1, 2, None),
         (SEEDANCE_R2V_MODEL, 9, 15, None),
     ],
@@ -47,6 +49,9 @@ def test_validate_effect_variant_accepts_supported_boundaries(
         ("replicate", MINIMAX_VIDEO_01_MODEL, 1, 10, "motion", None),
         ("replicate", WAN_R2V_MODEL, 0, 5, "motion", None),
         ("replicate", WAN_R2V_MODEL, 1, 11, "motion", None),
+        ("replicate", WAN_I2V_MODEL, 2, 5, "motion", None),
+        ("replicate", WAN_I2V_MODEL, 1, 10, "motion", None),
+        ("replicate", WAN_I2V_MODEL, 1, 5, "motion", "watermark"),
         ("replicate", SEEDANCE_R2V_MODEL, 0, 5, "motion", None),
         ("replicate", SEEDANCE_R2V_MODEL, 1, 16, "motion", None),
         ("replicate", SEEDANCE_R2V_MODEL, 2, 15, "motion", "watermark"),
@@ -74,6 +79,7 @@ def test_validate_effect_variant_rejects_invalid_configuration(
 def test_execution_type_for_model_maps_whitelist() -> None:
     assert execution_type_for_model(MINIMAX_VIDEO_01_MODEL) == "minimax"
     assert execution_type_for_model(WAN_R2V_MODEL) == "wan"
+    assert execution_type_for_model(WAN_I2V_MODEL) == "wan"
     assert execution_type_for_model(SEEDANCE_R2V_MODEL) == "seedance"
     with pytest.raises(ValueError, match="Unsupported effect model"):
         execution_type_for_model("unknown/model")
