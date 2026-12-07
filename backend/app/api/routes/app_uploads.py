@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentAppUser, SessionDep
 from app.core.config import settings
-from app.models import AppUpload, AppUploadPublic
+from app.models import AppEffect, AppUpload, AppUploadPublic
 from app.services.commercial_access import (
     lock_commercial_user,
 )
@@ -33,6 +33,7 @@ async def upload_app_image(
     current_app_user: CurrentAppUser,
     file: UploadFile = File(...),
     rights_confirmed: bool = Form(False),
+    effect_id: uuid.UUID | None = Form(None),
 ) -> AppUploadPublic:
     """
     Store an App image and return a stable application URL.
@@ -42,6 +43,14 @@ async def upload_app_image(
     require_new_generation(request, session, current_app_user)
     if settings.ENVIRONMENT != "local" and not rights_confirmed:
         raise HTTPException(422, "Confirm rights to use the uploaded image")
+    if effect_id is not None:
+        effect = session.get(AppEffect, effect_id)
+        if (
+            effect is None
+            or effect.publish_status != "published"
+            or not effect.is_enabled
+        ):
+            raise HTTPException(404, "Effect is unavailable for image upload")
     from app.services.operational_budget import reserve_cost
 
     reserve_cost(session, key=f"upload:{uuid.uuid4()}", source="r2", price_key="upload")
@@ -65,6 +74,7 @@ async def upload_app_image(
     expires_at = datetime.now(UTC) + timedelta(hours=settings.APP_MEDIA_RETENTION_HOURS)
     upload = AppUpload(
         app_user_id=current_app_user.id,
+        effect_id=effect_id,
         url=stored_image.url,
         object_key=stored_image.object_key,
         content_type=stored_image.content_type,

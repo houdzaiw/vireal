@@ -260,6 +260,9 @@ class AppUpload(SQLModel, table=True):
     app_user_id: uuid.UUID = Field(
         foreign_key="app_user.id", nullable=False, ondelete="CASCADE", index=True
     )
+    effect_id: uuid.UUID | None = Field(
+        default=None, foreign_key="app_effect.id", ondelete="SET NULL", index=True
+    )
     url: str
     object_key: str = Field(max_length=2048)
     content_type: str = Field(max_length=100)
@@ -287,6 +290,7 @@ class AppUpload(SQLModel, table=True):
 
 class AppUploadPublic(SQLModel):
     id: uuid.UUID
+    effect_id: uuid.UUID | None = None
     url: str
     content_type: str
     size: int

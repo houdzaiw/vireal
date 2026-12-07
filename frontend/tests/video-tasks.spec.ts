@@ -254,6 +254,10 @@ test("source image review requires private preview and explicit decision", async
   const upload = {
     id: "00000000-0000-4000-8000-000000000003",
     app_user_id: userId,
+    effect_id: "00000000-0000-4000-8000-000000000004",
+    effect_slug: "anime-comedy",
+    effect_title: "动漫搞笑换图",
+    category_slug: "anime",
     content_type: "image/png",
     size: 1024,
     rights_confirmed: true,
@@ -299,7 +303,8 @@ test("source image review requires private preview and explicit decision", async
     },
   )
   await page.goto("/upload-reviews")
-  await page.getByRole("button", { name: /image\/png/ }).click()
+  await page.getByRole("button", { name: /动漫搞笑换图.*image\/png/ }).click()
+  await expect(page.getByText(/anime \/ 动漫搞笑换图/)).toBeVisible()
   const approve = page.getByRole("button", { name: "批准素材" })
   await expect(approve).toBeDisabled()
   await page

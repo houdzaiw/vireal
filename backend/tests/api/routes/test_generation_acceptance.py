@@ -148,17 +148,20 @@ def acceptance(db, internal, monkeypatch):  # noqa: F811
         db.commit()
 
 
-def upload(client, *, headers=None):
+def upload(client, *, headers=None, effect_id=None):
+    data = {"rights_confirmed": "true"}
+    if effect_id is not None:
+        data["effect_id"] = str(effect_id)
     return client.post(
         UPLOAD,
         headers=headers or proof(UPLOAD),
-        data={"rights_confirmed": "true"},
+        data=data,
         files={"file": ("qa.png", PNG_BYTES, "image/png")},
     )
 
 
 def task_body(client, acceptance):
-    uploaded = upload(client)
+    uploaded = upload(client, effect_id=acceptance[2])
     assert uploaded.status_code == 200, uploaded.text
     # These tests exercise generation acceptance after the separate source review.
     review_session = acceptance[5]

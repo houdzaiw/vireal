@@ -595,6 +595,7 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "backend/app/api/routes/app_generations.py",
                 "backend/app/alembic/versions/6a9e4c2d1b7f_output_delivery_review.py",
                 "backend/app/alembic/versions/7b0f3c4d5e6a_input_upload_review.py",
+                "backend/app/alembic/versions/8c1d2e3f4a5b_upload_effect_scope.py",
                 "backend/app/api/routes/admin_uploads.py",
                 "backend/tests/api/routes/test_input_upload_review.py",
                 "backend/tests/api/routes/test_generation_acceptance.py",

@@ -154,7 +154,7 @@ import UniformTypeIdentifiers
                     }
                     if uploads[index]?.expiresAt ?? .distantPast <= Date() {
                         guard let jpeg = photos[index] else { throw ClientError.invalidMedia }
-                        uploads[index] = try await state.api.upload(jpeg)
+                        uploads[index] = try await state.api.upload(jpeg, effectId: effect.id)
                     }
                 }
                 if uploads.contains(where: { $0?.reviewStatus == "pending" }) {

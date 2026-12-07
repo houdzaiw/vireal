@@ -12,7 +12,7 @@ from sqlmodel import Session
 from app.api import deps
 from app.api.routes import admin_uploads, app_video_tasks
 from app.core.config import settings
-from app.models import AppUpload, AppUser
+from app.models import AppEffect, AppEffectCategory, AppUpload, AppUser
 from app.services.storage import ReadImage
 from tests.utils.app_user import app_authentication_headers
 
@@ -42,11 +42,16 @@ def _hosted_access(
 
 
 def _pending(
-    db: Session, client: TestClient, *, rights: bool = True
+    db: Session,
+    client: TestClient,
+    *,
+    rights: bool = True,
+    effect_id: uuid.UUID | None = None,
 ) -> tuple[AppUpload, dict[str, str]]:
     owner_headers, login = app_authentication_headers(client=client)
     upload = AppUpload(
         app_user_id=uuid.UUID(login["app_user"]["id"]),
+        effect_id=effect_id,
         url=f"/private/{uuid.uuid4()}.png",
         object_key=f"vireal/images/{uuid.uuid4()}.png",
         content_type="image/png",
@@ -159,3 +164,79 @@ def test_hosted_review_fails_closed_without_access_configuration(
     )
     assert response.status_code == 503
     assert "Cloudflare Access" in response.text
+
+
+def test_approved_image_cannot_be_used_for_another_effect(
+    client: TestClient,
+    db: Session,
+    superuser_token_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    category = AppEffectCategory(
+        slug=f"review-scope-{uuid.uuid4().hex}",
+        name_zh="审核范围测试",
+        name_en="Review scope test",
+    )
+    db.add(category)
+    db.flush()
+    first = AppEffect(
+        category_id=category.id,
+        slug=f"review-first-{uuid.uuid4().hex}",
+        title_zh="效果一",
+        title_en="First",
+        publish_status="published",
+    )
+    second = AppEffect(
+        category_id=category.id,
+        slug=f"review-second-{uuid.uuid4().hex}",
+        title_zh="效果二",
+        title_en="Second",
+        publish_status="published",
+    )
+    db.add(first)
+    db.add(second)
+    db.commit()
+    upload, _ = _pending(db, client, effect_id=first.id)
+    upload.review_status = "approved"
+    db.add(upload)
+    db.commit()
+    admin_headers = _hosted_access(monkeypatch, superuser_token_headers)
+    queue = client.get(
+        f"{settings.API_V1_STR}/admin/app/uploads?pending_only=false",
+        headers=admin_headers,
+    )
+    assert queue.status_code == 200
+    reviewed = next(row for row in queue.json()["data"] if row["id"] == str(upload.id))
+    assert reviewed["effect_id"] == str(first.id)
+    assert reviewed["effect_slug"] == first.slug
+    assert reviewed["effect_title"] == first.title_zh
+    assert reviewed["category_slug"] == category.slug
+    owner = db.get(AppUser, upload.app_user_id)
+    assert owner is not None
+    with pytest.raises(HTTPException) as wrong:
+        app_video_tasks._get_owned_uploads(
+            session=db,
+            current_app_user=owner,
+            upload_ids=[upload.id],
+            effect_id=second.id,
+        )
+    assert wrong.value.status_code == 409
+    db.rollback()
+    with pytest.raises(HTTPException) as unbound:
+        app_video_tasks._get_owned_uploads(
+            session=db,
+            current_app_user=owner,
+            upload_ids=[upload.id],
+        )
+    assert unbound.value.status_code == 409
+    db.rollback()
+    assert (
+        app_video_tasks._get_owned_uploads(
+            session=db,
+            current_app_user=owner,
+            upload_ids=[upload.id],
+            effect_id=first.id,
+        )[0].id
+        == upload.id
+    )
+    db.rollback()

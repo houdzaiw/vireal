@@ -17,7 +17,13 @@ from app.api.deps import (
     require_cloudflare_access,
 )
 from app.core.config import settings
-from app.models import AppAdminOperationLog, AppUpload, User
+from app.models import (
+    AppAdminOperationLog,
+    AppEffect,
+    AppEffectCategory,
+    AppUpload,
+    User,
+)
 from app.services.storage import ImageStorageError, get_image_storage
 
 
@@ -40,6 +46,10 @@ router = APIRouter(
 class AdminUploadPublic(SQLModel):
     id: uuid.UUID
     app_user_id: uuid.UUID
+    effect_id: uuid.UUID | None
+    effect_slug: str | None = None
+    effect_title: str | None = None
+    category_slug: str | None = None
     content_type: str
     size: int
     rights_confirmed: bool
@@ -72,6 +82,18 @@ def _get_upload(session: SessionDep, upload_id: uuid.UUID) -> AppUpload:
     return upload
 
 
+def _public_upload(session: SessionDep, upload: AppUpload) -> AdminUploadPublic:
+    effect = session.get(AppEffect, upload.effect_id) if upload.effect_id else None
+    category = session.get(AppEffectCategory, effect.category_id) if effect else None
+    return AdminUploadPublic.model_validate(upload).model_copy(
+        update={
+            "effect_slug": effect.slug if effect else None,
+            "effect_title": effect.title_zh if effect else None,
+            "category_slug": category.slug if category else None,
+        }
+    )
+
+
 @router.get("", response_model=AdminUploadsPublic)
 def read_uploads(
     session: SessionDep,
@@ -91,7 +113,7 @@ def read_uploads(
         select(func.count()).select_from(AppUpload).where(*filters)
     ).one()
     return AdminUploadsPublic(
-        data=[AdminUploadPublic.model_validate(row) for row in rows], count=count
+        data=[_public_upload(session, row) for row in rows], count=count
     )
 
 
@@ -143,7 +165,7 @@ def review_upload(
                 raise HTTPException(
                     409, "Idempotency key belongs to a different operation"
                 )
-            return AdminUploadPublic.model_validate(upload)
+            return _public_upload(session, upload)
     if len(body.reason.strip()) < 5:
         raise HTTPException(422, "Review reason must contain at least five characters")
     if (
@@ -178,4 +200,4 @@ def review_upload(
         summary=body.reason.strip(),
         details={"idempotency_key": body.idempotency_key, "request": expected},
     )
-    return AdminUploadPublic.model_validate(upload)
+    return _public_upload(session, upload)

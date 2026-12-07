@@ -1104,6 +1104,11 @@
       if (!entry?.id || state.uploads[index]) continue
       try {
         const upload = await parseResponse(await authFetch(`/api/v1/app/uploads/${encodeURIComponent(entry.id)}`))
+        const currentEffect = effectBySlug(slug)
+        if (!currentEffect || upload.effect_id !== currentEffect.id) {
+          state.uploadNotice = "之前的照片不属于当前效果，请重新上传。"
+          continue
+        }
         if (upload.review_status === "rejected" || upload.review_status === "expired" || Date.parse(upload.expires_at) <= Date.now()) {
           state.uploadNotice = "之前的照片未通过审核或已过期，请重新上传。"
           continue
@@ -1145,7 +1150,11 @@
         if (!entry?.id || entry.review_status !== "pending") continue
         const upload = await parseResponse(await authFetch(`/api/v1/app/uploads/${encodeURIComponent(entry.id)}`))
         if (state.appUser?.id !== owner || state.uploadEffectSlug !== slug || state.uploads[index]?.id !== entry.id) return
-        if (upload.review_status === "rejected" || upload.review_status === "expired") {
+        if (upload.effect_id !== effectBySlug(slug)?.id) {
+          if (entry.preview) URL.revokeObjectURL(entry.preview)
+          state.uploads[index] = null
+          state.uploadNotice = "照片不属于当前效果，请重新上传。"
+        } else if (upload.review_status === "rejected" || upload.review_status === "expired") {
           if (entry.preview) URL.revokeObjectURL(entry.preview)
           state.uploads[index] = null
           state.uploadNotice = "照片未通过审核或已过期，请更换素材。"
@@ -1168,6 +1177,8 @@
     if (!requireAuth(location.hash)) return
     if (state.uploads.some((entry) => entry?.pending)) return
     if (!state.rightsConfirmed) return toast("请先确认你有权使用素材，并已取得相关人物同意", true)
+    const effect = effectBySlug(route().params.get("video")) || allEffects()[0]
+    if (!effect?.id) return toast("当前效果不可用，请刷新效果目录", true)
     if (!file?.type.startsWith("image/")) return toast("请选择 JPG、PNG 或 WebP 图片", true)
     const previousPreview = state.uploads[index]?.preview
     const preview = URL.createObjectURL(file)
@@ -1176,6 +1187,7 @@
     const body = new FormData()
     body.append("file", file)
     body.append("rights_confirmed", "true")
+    body.append("effect_id", effect.id)
     try {
       const payload = await parseResponse(await authFetch("/api/v1/app/uploads/images", { method: "POST", body }))
       if (previousPreview) URL.revokeObjectURL(previousPreview)

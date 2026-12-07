@@ -1328,10 +1328,11 @@ test("pending source review blocks generation until the owner refreshes approval
   let review_status = "pending"
   await page.route("https://api.example.com/api/v1/app/uploads/images", async (route) => {
     expect(route.request().postData()).toContain('name="rights_confirmed"')
+    expect(route.request().postData()).toContain('name="effect_id"')
     await route.fulfill({ json: { id: "qa-reviewed-upload", expires_at, review_status } })
   })
   await page.route("https://api.example.com/api/v1/app/uploads/qa-reviewed-upload", async (route) => {
-    await route.fulfill({ json: { id: "qa-reviewed-upload", expires_at, review_status } })
+    await route.fulfill({ json: { id: "qa-reviewed-upload", effect_id: "dance-1", expires_at, review_status } })
   })
   let submissions = 0
   await page.route("https://api.example.com/api/v1/app/video-tasks", async (route) => {
@@ -1358,7 +1359,7 @@ test("pending source review restores the owner's private preview after reload", 
     route.fulfill({ json: { id: "qa-restored-upload", expires_at, review_status: "pending" } }),
   )
   await page.route("https://api.example.com/api/v1/app/uploads/qa-restored-upload", route =>
-    route.fulfill({ json: { id: "qa-restored-upload", expires_at, review_status: "pending" } }),
+    route.fulfill({ json: { id: "qa-restored-upload", effect_id: "dance-1", expires_at, review_status: "pending" } }),
   )
   await page.route("https://api.example.com/api/v1/app/uploads/qa-restored-upload/content", route =>
     route.fulfill({

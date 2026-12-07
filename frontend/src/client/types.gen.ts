@@ -365,6 +365,22 @@ export type AdminUploadPublic = {
      */
     app_user_id: string;
     /**
+     * Effect Id
+     */
+    effect_id: string | null;
+    /**
+     * Effect Slug
+     */
+    effect_slug?: string | null;
+    /**
+     * Effect Title
+     */
+    effect_title?: string | null;
+    /**
+     * Category Slug
+     */
+    category_slug?: string | null;
+    /**
      * Content Type
      */
     content_type: string;
@@ -1709,6 +1725,10 @@ export type AppUploadPublic = {
      */
     id: string;
     /**
+     * Effect Id
+     */
+    effect_id?: string | null;
+    /**
      * Url
      */
     url: string;
@@ -2210,6 +2230,10 @@ export type Body_app_uploads_upload_app_image = {
      * Rights Confirmed
      */
     rights_confirmed?: boolean;
+    /**
+     * Effect Id
+     */
+    effect_id?: string | null;
 };
 
 /**

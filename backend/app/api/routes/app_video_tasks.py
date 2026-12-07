@@ -195,6 +195,7 @@ def _get_owned_uploads(
     session: SessionDep,
     current_app_user: CurrentAppUser,
     upload_ids: list[uuid.UUID],
+    effect_id: uuid.UUID | None = None,
 ) -> list[AppUpload]:
     if len(set(upload_ids)) != len(upload_ids):
         raise HTTPException(422, "Each input image must be distinct")
@@ -224,6 +225,15 @@ def _get_owned_uploads(
         not upload.rights_confirmed for upload in ordered
     ):
         raise HTTPException(409, "Input image rights confirmation is missing")
+    if settings.ENVIRONMENT != "local" and any(
+        effect_id is None or upload.effect_id != effect_id for upload in ordered
+    ):
+        raise HTTPException(409, "Input image was not reviewed for this effect")
+    if any(
+        upload.effect_id is not None and upload.effect_id != effect_id
+        for upload in ordered
+    ):
+        raise HTTPException(409, "Input image belongs to another effect")
     return ordered
 
 
@@ -426,6 +436,7 @@ async def create_video_task(
         session=session,
         current_app_user=current_app_user,
         upload_ids=body.upload_ids,
+        effect_id=effect.id if effect else None,
     )
     session.connection().execute(
         text("SELECT pg_advisory_xact_lock(:lock_id)"),

@@ -156,6 +156,7 @@ function UploadReviews() {
                   aria-current={selected?.id === upload.id ? "true" : undefined}
                 >
                   <span className="font-medium">
+                    {upload.effect_title || "未指定生成效果"} ·{" "}
                     {upload.content_type} · {Math.ceil(upload.size / 1024)} KB
                   </span>
                   <span className="text-xs text-muted-foreground">
@@ -185,6 +186,12 @@ function UploadReviews() {
                 <p>
                   使用权确认：
                   {selected.rights_confirmed ? "已确认" : "未确认，不能批准"}
+                </p>
+                <p>
+                  目标效果：
+                  {selected.effect_title
+                    ? `${selected.category_slug || "未分类"} / ${selected.effect_title} (${selected.effect_slug})`
+                    : "未指定；该素材不能用于生成"}
                 </p>
                 <p>
                   过期时间：

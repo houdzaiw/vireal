@@ -69,7 +69,7 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
     }
     func testUploadIsMultipartAndNeverAutoRetriesServerError() async throws {
         let api = try await api(replies: [(503, #"{"detail":"Storage unavailable"}"#)])
-        do { _ = try await api.upload(Data([1,2,3])); XCTFail("Expected upload error") } catch { }
+        do { _ = try await api.upload(Data([1,2,3]), effectId: "22222222-2222-4222-8222-222222222222"); XCTFail("Expected upload error") } catch { }
         let sent = StubProtocol.state.withLock { $0.requests }
         XCTAssertEqual(sent.count,1)
         XCTAssertTrue(sent[0].value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data; boundary=") == true)
