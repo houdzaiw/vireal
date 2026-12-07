@@ -1043,7 +1043,10 @@
   function shell(content, activeNav = null) {
     if (creativePreviewOnly) activeNav = null
     const previewFooter = creativePreviewOnly ? `<footer class="creative-preview-footer"><span>Vireal · 创意短动画预览</span><nav aria-label="预览信息"><a href="#terms">预览说明</a><a href="#privacy">隐私与数据</a><a href="mailto:${esc(supportEmail())}">联系邮箱</a></nav></footer>` : ""
-    return `<main class="phone-shell${activeNav === null ? "" : " has-nav"}">${content}${activeNav === null ? "" : nav(activeNav)}${previewFooter}</main>`
+    // Preview pages scroll inside .page; a footer outside it sits behind that
+    // absolutely positioned surface and cannot be reached visually.
+    const pageContent = creativePreviewOnly ? content.replace(/<\/section>$/, `${previewFooter}</section>`) : content
+    return `<main class="phone-shell${activeNav === null ? "" : " has-nav"}">${pageContent}${activeNav === null ? "" : nav(activeNav)}</main>`
   }
 
   function render() {

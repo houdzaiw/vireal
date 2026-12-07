@@ -12,6 +12,12 @@ test("static creative preview exposes only three concepts without backend reques
   await expect(page.locator("#app")).not.toContainText("kiss-1")
   await expect(page.locator("[data-upload-index], [data-generate], [data-recharge-product], #clerkSignIn")).toHaveCount(0)
 
+  await page.getByRole("navigation", { name: "预览信息" }).getByRole("link", { name: "隐私与数据" }).click()
+  await expect(page.getByRole("heading", { name: "隐私与数据" })).toBeVisible()
+  await page.getByRole("navigation", { name: "预览信息" }).getByRole("link", { name: "预览说明" }).click()
+  await expect(page.getByRole("heading", { name: "预览说明与使用规则" })).toBeVisible()
+  await page.getByRole("button", { name: "返回预览首页" }).click()
+
   await page.locator('[data-concept="pet"]').click()
   await expect(page.locator("#app")).toContainText("宠物趣事")
   await expect(page.locator("#app")).toContainText("非 AI 生成结果")
