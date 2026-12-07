@@ -1352,6 +1352,39 @@ test("pending source review blocks generation until the owner refreshes approval
   expect(submissions).toBe(0)
 })
 
+test("rejected source image offers a review contact without allowing generation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockSignedInApi(page)
+  const expires_at = new Date(Date.now() + 3600000).toISOString()
+  let review_status = "pending"
+  await page.route("https://api.example.com/api/v1/app/uploads/images", route =>
+    route.fulfill({ json: { id: "qa-rejected-upload", effect_id: "dance-1", expires_at, review_status } }),
+  )
+  await page.route("https://api.example.com/api/v1/app/uploads/qa-rejected-upload", route =>
+    route.fulfill({ json: { id: "qa-rejected-upload", effect_id: "dance-1", expires_at, review_status } }),
+  )
+  let submissions = 0
+  await page.route("https://api.example.com/api/v1/app/video-tasks", route => {
+    submissions++
+    return route.abort()
+  })
+  await page.goto("/#generate?category=dance&video=dance-1")
+  await expect(page.locator(".energy-pill")).toContainText("500")
+  await page.locator("[data-rights-confirmed]").check()
+  await page.locator("[data-upload-index='0']").setInputFiles({ name: "qa.png", mimeType: "image/png", buffer: Buffer.from("qa-image") })
+  await expect(page.locator(".upload-review-badge")).toBeVisible()
+  review_status = "rejected"
+  await page.getByRole("button", { name: "刷新素材审核状态" }).click()
+  await expect(page.getByText(/qa-rejected-upload 未通过审核/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "申请人工复核" })).toHaveAttribute("href", /mailto:.*qa-rejected-upload/)
+  await expect(page.locator("[data-generate]")).toBeDisabled()
+  await expectNoHorizontalOverflow(page)
+  expect(submissions).toBe(0)
+  expect(await page.evaluate(() => sessionStorage.getItem("vireal-review-issues:qa-app-user:dance-1"))).toContain("qa-rejected-upload")
+  await page.reload()
+  await expect(page.getByRole("link", { name: "申请人工复核" })).toHaveAttribute("href", /mailto:.*qa-rejected-upload/)
+})
+
 test("pending source review restores the owner's private preview after reload", async ({ page }) => {
   await mockSignedInApi(page)
   const expires_at = new Date(Date.now() + 3600000).toISOString()
@@ -1555,6 +1588,15 @@ test("new output waits for review without showing playback, download or deletion
   await page.getByRole("button", { name: "查看作品" }).click()
   await expect(page.getByRole("button", { name: "作品审核中" })).toBeVisible()
   await expect(page.locator("[data-delete-task]")).toHaveCount(0)
+})
+
+test("rejected output offers a task-specific review contact without playback", async ({ page }) => {
+  const rejected = existingDeliveryTask({ status: "failed", playback_url: null, content_review_status: "rejected", coin_refunded_at: new Date().toISOString() })
+  await mockExistingDelivery(page, rejected)
+  await page.goto("/#generation?id=qa-delivery-task")
+  await expect(page.getByText(/作品未通过内容审核/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "申请人工复核" })).toHaveAttribute("href", /mailto:.*qa-delivery-task/)
+  await expect(page.locator("[data-task-video], [data-download-task]")).toHaveCount(0)
 })
 
 test("playback error refreshes its signed address once and cannot loop on a bad video", async ({ page }) => {

@@ -58,6 +58,7 @@
     uploads: [],
     uploadEffectSlug: "",
     uploadNotice: "",
+    uploadReviewIssues: [],
     uploadReviewRefreshing: false,
     rightsConfirmed: false,
     selectedVariants: {},
@@ -123,6 +124,16 @@
 
   const app = () => document.getElementById("app")
   const esc = (value = "") => String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[char])
+  const supportEmail = () => {
+    const raw = state.commerce?.support_email
+    const value = typeof raw === "string" ? raw.trim() : ""
+    return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(value) ? value : "li522903183@gmail.com"
+  }
+  const reviewAppealLink = (kind, id) => {
+    const label = kind === "upload" ? "素材" : "作品"
+    const query = new URLSearchParams({ subject: `Vireal ${label}审核复核`, body: `${label} ID: ${id}\n请说明复核理由和可提供的使用权证据；请勿在邮件中发送敏感原图。` })
+    return `<a class="review-appeal-link" href="${esc(`mailto:${supportEmail()}?${query}`)}">申请人工复核</a>`
+  }
   const apiUrl = (path) => new URL(path, `${API}/`).toString()
   const mediaUrl = (path) => path ? new URL(path, `${API}/`).toString() : ""
   const formatDate = (value) => value ? new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value)) : ""
@@ -600,6 +611,7 @@
     state.uploads = []
     state.uploadEffectSlug = ""
     state.uploadNotice = ""
+    state.uploadReviewIssues = []
     state.rightsConfirmed = false
     stopTaskPolling()
     state.authSyncedSessionId = ""
@@ -655,6 +667,7 @@
         state.uploads = []
         state.uploadEffectSlug = ""
         state.uploadNotice = ""
+        state.uploadReviewIssues = []
         state.rightsConfirmed = false
         stopTaskPolling()
       }
@@ -850,7 +863,7 @@
     if (awaitingReview) disabled = true
     if (uploading) { buttonText = "正在上传照片"; disabled = true }
     if (state.isSubmitting) { buttonText = "正在提交"; disabled = true }
-    return shell(`<section class="page page-enter"><div class="detail-hero">${surface(effect, category)}<div class="detail-shade"></div><div class="detail-bar"><button class="icon-button" data-route="home">${icons.back}</button><button class="energy-pill" data-route="wallet">✦ ${state.wallet ? state.wallet.balance : "--"}</button></div><div class="hero-copy"><div class="eyeline">${esc(effect.title_en)}</div><h1>${esc(effect.title_zh)}</h1><p>${esc(effect.description || "上传照片，由 AI 生成自然流畅的动态时刻。")}</p></div></div><div class="generator-panel"><div class="panel-head"><div><h2>上传你的照片</h2><p>需要 ${effect.input_image_count} 张 · 正面清晰 · 避免遮挡</p></div><span class="data-badge">${effect.input_image_count === 2 ? "双图生成" : "单图生成"}</span></div><label class="upload-rights"><input type="checkbox" data-rights-confirmed ${state.rightsConfirmed ? "checked" : ""}><span>我有权使用这些素材；如含人物，已取得本人同意，并同意用于 AI 生成。</span></label><div class="upload-grid${effect.input_image_count === 2 ? " two" : ""}">${uploadTiles}</div>${state.uploadNotice ? `<p class="upload-review-note" role="status">${esc(state.uploadNotice)}</p>` : ""}${awaitingReview ? `<div class="upload-review-actions"><p role="status">素材审核完成后才能提交生成；页面刷新后可恢复本账号的照片。</p><button class="secondary-button" data-refresh-upload-reviews ${state.uploadReviewRefreshing ? "disabled" : ""}>${state.uploadReviewRefreshing ? "正在查询…" : "刷新素材审核状态"}</button></div>` : ""}<div class="duration-wrap"><div class="field-label">选择时长 <span>实际金币价格</span></div><div class="duration-group">${variants}</div></div><div class="balance-line"><div><span>本次消耗</span><b>${variant?.coin_cost ?? "--"} ✦</b></div><div><span>剩余余额</span><b class="${state.appUser && !enough ? "insufficient" : ""}">${state.wallet ? state.wallet.balance : "登录后查看"} ${state.wallet ? "✦" : ""}</b></div><div><span>今日 / 并发可用</span><b>${state.wallet ? `${state.wallet.daily_remaining} / ${state.wallet.concurrent_remaining}` : "-- / --"}</b></div></div><button class="generate-button" data-generate ${disabled ? "disabled" : ""}>${buttonText}<small>${variant ? `${variant.coin_cost} ✦` : ""}</small></button></div>${recommendations ? `<div class="subsection"><div class="subsection-head"><h2>${esc(effect.recommendation_label || "同类推荐")}</h2><span>${recommendedEffects.length} 个效果</span></div><div class="recommend-grid">${recommendations}</div></div>` : ""}</section>`, "")
+    return shell(`<section class="page page-enter"><div class="detail-hero">${surface(effect, category)}<div class="detail-shade"></div><div class="detail-bar"><button class="icon-button" data-route="home">${icons.back}</button><button class="energy-pill" data-route="wallet">✦ ${state.wallet ? state.wallet.balance : "--"}</button></div><div class="hero-copy"><div class="eyeline">${esc(effect.title_en)}</div><h1>${esc(effect.title_zh)}</h1><p>${esc(effect.description || "上传照片，由 AI 生成自然流畅的动态时刻。")}</p></div></div><div class="generator-panel"><div class="panel-head"><div><h2>上传你的照片</h2><p>需要 ${effect.input_image_count} 张 · 正面清晰 · 避免遮挡</p></div><span class="data-badge">${effect.input_image_count === 2 ? "双图生成" : "单图生成"}</span></div><label class="upload-rights"><input type="checkbox" data-rights-confirmed ${state.rightsConfirmed ? "checked" : ""}><span>我有权使用这些素材；如含人物，已取得本人同意，并同意用于 AI 生成。</span></label><div class="upload-grid${effect.input_image_count === 2 ? " two" : ""}">${uploadTiles}</div>${state.uploadNotice ? `<p class="upload-review-note" role="status">${esc(state.uploadNotice)}</p>` : ""}${uploadReviewIssueNotices()}${awaitingReview ? `<div class="upload-review-actions"><p role="status">素材审核完成后才能提交生成；页面刷新后可恢复本账号的照片。</p><button class="secondary-button" data-refresh-upload-reviews ${state.uploadReviewRefreshing ? "disabled" : ""}>${state.uploadReviewRefreshing ? "正在查询…" : "刷新素材审核状态"}</button></div>` : ""}<div class="duration-wrap"><div class="field-label">选择时长 <span>实际金币价格</span></div><div class="duration-group">${variants}</div></div><div class="balance-line"><div><span>本次消耗</span><b>${variant?.coin_cost ?? "--"} ✦</b></div><div><span>剩余余额</span><b class="${state.appUser && !enough ? "insufficient" : ""}">${state.wallet ? state.wallet.balance : "登录后查看"} ${state.wallet ? "✦" : ""}</b></div><div><span>今日 / 并发可用</span><b>${state.wallet ? `${state.wallet.daily_remaining} / ${state.wallet.concurrent_remaining}` : "-- / --"}</b></div></div><button class="generate-button" data-generate ${disabled ? "disabled" : ""}>${buttonText}<small>${variant ? `${variant.coin_cost} ✦` : ""}</small></button></div>${recommendations ? `<div class="subsection"><div class="subsection-head"><h2>${esc(effect.recommendation_label || "同类推荐")}</h2><span>${recommendedEffects.length} 个效果</span></div><div class="recommend-grid">${recommendations}</div></div>` : ""}</section>`, "")
   }
 
   function taskVisual(task) {
@@ -862,10 +875,10 @@
 
   function taskReportControls(task) {
     if (task.content_review_status === "pending") return '<p class="video-report-note" role="status">作品正在人工审核。请点击“刷新任务状态”查看审核结果。</p>'
-    if (task.content_review_status === "removed") return '<p class="video-report-note" role="status">作品已下架。涉及的点数结算请查看钱包流水。</p>'
-    if (task.content_review_status === "rejected") return '<p class="video-report-note" role="status">作品未通过内容审核；涉及的点数结算请查看钱包流水。</p>'
-    if (task.content_review_status === "expired") return '<p class="video-report-note" role="status">作品审核超时；涉及的点数结算请查看钱包流水。</p>'
-    if (task.content_review_status === "dismissed") return '<p class="video-report-note" role="status">这条举报已处理。如有新证据，请联系支持邮箱。</p>'
+    if (task.content_review_status === "removed") return `<p class="video-report-note" role="status">作品已下架。涉及的点数结算请查看钱包流水。${reviewAppealLink("task", task.id)}</p>`
+    if (task.content_review_status === "rejected") return `<p class="video-report-note" role="status">作品未通过内容审核；涉及的点数结算请查看钱包流水。${reviewAppealLink("task", task.id)}</p>`
+    if (task.content_review_status === "expired") return `<p class="video-report-note" role="status">作品审核超时；涉及的点数结算请查看钱包流水。${reviewAppealLink("task", task.id)}</p>`
+    if (task.content_review_status === "dismissed") return `<p class="video-report-note" role="status">这条举报已处理。如有新证据，可以申请复核。${reviewAppealLink("task", task.id)}</p>`
     if (task.status !== "succeeded" || !task.playback_url) return ""
     return `<details class="video-report"><summary>举报该作品</summary><form data-report-task="${esc(task.id)}"><label>举报原因<select name="reason" required><option value="unsafe">不适宜或危险内容</option><option value="identity">未经授权的人物形象</option><option value="copyright">疑似侵权</option><option value="other">其他</option></select></label><label>补充说明（选填）<textarea name="details" maxlength="500" rows="3" placeholder="请描述需要核查的问题"></textarea></label><button class="secondary-button" type="submit" ${state.reportingTaskId ? "disabled" : ""}>${state.reportingTaskId === task.id ? "正在提交…" : "提交举报"}</button></form></details>`
   }
@@ -932,7 +945,7 @@
     }
     const [title, copy] = texts[kind]
     const labelDisclosure = kind === "terms" ? `<p class="screen-copy">新生成视频在起始画面显示“AI生成”，播放页持续提示，导出 MP4 写入可核验的 AIGC 元数据。请保留这些标识；分享时主动声明内容由 AI 生成。</p><p class="screen-copy">Newly generated videos show an AI-generated label at the opening, keep a playback notice, and include traceable AIGC metadata in the exported MP4. Keep these labels and disclose AI generation when sharing.</p>` : ""
-    const support = state.commerce?.support_email || "li522903183@gmail.com"
+    const support = supportEmail()
     return shell(`<section class="page screen-page">${header()}<h1 class="screen-title">${esc(title)}</h1><div class="profile-card"><p class="screen-copy">${esc(copy)}</p>${labelDisclosure}<p class="screen-copy">${paymentText("客服", "Support")}: <a href="mailto:${esc(support)}">${esc(support)}</a></p><p class="screen-copy">2026-12-05</p></div><button class="secondary-button" data-route="home">${paymentText("返回首页", "Back to home")}</button></section>`)
   }
 
@@ -1083,6 +1096,31 @@
     return owner && slug ? `vireal-review-uploads:${owner}:${slug}` : ""
   }
 
+  function uploadIssueStoreKey(owner = state.appUser?.id, slug = state.uploadEffectSlug) {
+    return owner && slug ? `vireal-review-issues:${owner}:${slug}` : ""
+  }
+
+  function recordUploadReviewIssue(id, status) {
+    if (!id || state.uploadReviewIssues.some((issue) => issue.id === id)) return
+    state.uploadReviewIssues = [...state.uploadReviewIssues, { id, status }].slice(-9)
+    const key = uploadIssueStoreKey()
+    try { if (key) sessionStorage.setItem(key, JSON.stringify(state.uploadReviewIssues)) } catch (_) { /* The current review state still blocks generation. */ }
+  }
+
+  function restoreUploadReviewIssues(slug) {
+    const key = uploadIssueStoreKey(state.appUser?.id, slug)
+    if (!key) return []
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key) || "[]")
+      if (!Array.isArray(saved)) return []
+      return saved.filter((issue) => typeof issue?.id === "string" && issue.id.length <= 128 && ["rejected", "expired"].includes(issue.status)).slice(-9)
+    } catch (_) { return [] }
+  }
+
+  function uploadReviewIssueNotices() {
+    return state.uploadReviewIssues.map((issue) => `<p class="upload-review-note" role="status">照片 ${esc(issue.id)} ${issue.status === "rejected" ? "未通过审核" : "已过期"}；如需复核，请提供素材编号。${reviewAppealLink("upload", issue.id)}</p>`).join("")
+  }
+
   function rememberUploads() {
     const key = uploadStoreKey()
     if (!key) return
@@ -1104,12 +1142,15 @@
       if (!entry?.id || state.uploads[index]) continue
       try {
         const upload = await parseResponse(await authFetch(`/api/v1/app/uploads/${encodeURIComponent(entry.id)}`))
+        if (state.appUser?.id !== owner || state.uploadEffectSlug !== slug) return
+        if (state.uploads[index]) continue
         const currentEffect = effectBySlug(slug)
         if (!currentEffect || upload.effect_id !== currentEffect.id) {
           state.uploadNotice = "之前的照片不属于当前效果，请重新上传。"
           continue
         }
         if (upload.review_status === "rejected" || upload.review_status === "expired" || Date.parse(upload.expires_at) <= Date.now()) {
+          recordUploadReviewIssue(entry.id, upload.review_status === "rejected" ? "rejected" : "expired")
           state.uploadNotice = "之前的照片未通过审核或已过期，请重新上传。"
           continue
         }
@@ -1134,6 +1175,7 @@
     state.uploads = []
     state.uploadEffectSlug = slug
     state.uploadNotice = ""
+    state.uploadReviewIssues = restoreUploadReviewIssues(slug)
     state.rightsConfirmed = false
     void restoreUploads(slug)
   }
@@ -1156,6 +1198,7 @@
           state.uploadNotice = "照片不属于当前效果，请重新上传。"
         } else if (upload.review_status === "rejected" || upload.review_status === "expired") {
           if (entry.preview) URL.revokeObjectURL(entry.preview)
+          recordUploadReviewIssue(entry.id, upload.review_status)
           state.uploads[index] = null
           state.uploadNotice = "照片未通过审核或已过期，请更换素材。"
         } else state.uploads[index] = { ...entry, ...upload }

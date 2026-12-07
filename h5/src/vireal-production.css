@@ -7,7 +7,8 @@
 .upload-rights { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 16px; color: #c5d3da; font-size: 11px; line-height: 1.55; cursor: pointer; }
 .upload-rights input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: #71d8ed; }
 .upload-review-badge { position: absolute; z-index: 4; left: 8px; bottom: 8px; padding: 5px 8px; border-radius: 8px; background: rgba(0,0,0,.82); color: #ffdf9f; font-size: 10px; font-weight: 700; }
-.upload-review-note, .upload-review-actions { margin: 12px 0; padding: 12px; border: 1px solid rgba(255,213,143,.25); border-radius: 12px; background: rgba(255,213,143,.06); color: #e5d4b0; font-size: 11px; line-height: 1.6; }
+.upload-review-note, .upload-review-actions { margin: 12px 0; padding: 12px; border: 1px solid rgba(255,213,143,.25); border-radius: 12px; background: rgba(255,213,143,.06); color: #e5d4b0; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.review-appeal-link { display: inline-block; margin-left: 8px; color: #9be8f2; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .upload-review-actions p { margin: 0 0 10px; }
 .page-bottom { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 .catalog-error { margin-top: 24px; padding: 28px 18px; border: 1px dashed rgba(255,255,255,.15); border-radius: 18px; color: #91a3aa; font-size: 11px; line-height: 1.7; text-align: center; }
