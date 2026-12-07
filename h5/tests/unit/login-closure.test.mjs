@@ -41,7 +41,8 @@ test("creative theme previews stay available without catalog and never submit bu
   } })
   await outage.settle()
   assert.match(outage.html, /data-concept="character"/)
-  assert.match(outage.html, /现有目录暂时无法读取/)
+  assert.match(outage.html, /首批创作效果筹备中/)
+  assert.doesNotMatch(outage.html, /现有目录暂时无法读取|effect-card/)
 })
 
 function clock() {

@@ -102,7 +102,13 @@ def validate_h5(html: bytes, app_js: bytes, api: str, commit: str) -> None:
         meta.get("clerk-publishable-key", "").startswith("pk_test_"),
         "H5 is not using a staging Clerk key",
     )
-    for marker in ("原创角色", "宠物趣事", "物品脑洞", "界面动效示意 · 非 AI 生成结果"):
+    for marker in (
+        "原创角色",
+        "宠物趣事",
+        "物品脑洞",
+        "界面动效示意 · 非 AI 生成结果",
+        "首批创作效果筹备中",
+    ):
         require(marker in js, "H5 creative preview is incomplete")
 
 

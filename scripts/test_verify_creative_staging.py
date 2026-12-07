@@ -21,7 +21,7 @@ class CreativeStagingVerifierTests(unittest.TestCase):
             '<meta name="vireal-release-commit" content="' + commit + '">'
             '<meta name="clerk-publishable-key" content="pk_test_example">'
         ).encode()
-        js = "原创角色 宠物趣事 物品脑洞 界面动效示意 · 非 AI 生成结果".encode()
+        js = "原创角色 宠物趣事 物品脑洞 界面动效示意 · 非 AI 生成结果 首批创作效果筹备中".encode()
         verifier.validate_h5(html, js, "https://api.example.com", commit)
         with self.assertRaises(verifier.CheckError):
             verifier.validate_h5(html, js, "https://api.example.com", "b" * 40)

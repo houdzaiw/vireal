@@ -140,6 +140,13 @@ test("closed creative studio previews all themes without uploads or purchases", 
   page.on("request", request => { if (!["GET", "HEAD"].includes(request.method())) mutations.push(request.url()) })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/#home")
+  await expect(page.locator("[data-creative-preview-closed]")).toBeVisible()
+  await expect(page.locator(".effect-card, .catalog-error")).toHaveCount(0)
+  await expect(page.getByText("亲吻", { exact: true })).toHaveCount(0)
+  await page.goto("/#generate?video=kiss-1")
+  await expect(page.locator("[data-service-closed]")).toBeVisible()
+  await expect(page.getByText("心动靠近", { exact: true })).toHaveCount(0)
+  await page.locator('[data-service-closed] .primary-button[data-route="home"]').click()
   for (const [theme, label] of [["character", "原创角色"], ["pet", "宠物趣事"], ["object", "物品脑洞"]]) {
     await page.locator(`[data-concept="${theme}"]`).click()
     await expect(page.getByRole("heading", { name: label })).toBeVisible()
@@ -1166,7 +1173,8 @@ test("region denied does not mount Clerk signup while public browsing works", as
   await expect(page.getByText("Service unavailable in this region", { exact: true })).toBeVisible()
   await expect(page.locator("#clerkSignIn")).toHaveCount(0)
   await page.getByRole("button", { name: "Browse effects" }).click()
-  await expect(page.locator(".effect-card")).toHaveCount(4)
+  await expect(page.locator("[data-creative-preview-closed]")).toBeVisible()
+  await expect(page.locator(".effect-card")).toHaveCount(0)
 })
 
 test("Clerk's slash-suffixed signup link respects the closed registration gate", async ({ page }) => {
@@ -1780,7 +1788,7 @@ test(`${entry}: signed-out Clerk notifications preserve the in-progress login fo
   })
   if (entry === "account navigation") {
     await page.goto("/#home")
-    await expect(page.locator(".effect-card")).toHaveCount(4)
+    await expect(page.locator('[data-concept="character"]')).toBeVisible()
     await page.getByRole("button", { name: "账户", exact: true }).click()
   } else {
     await page.goto("/#generation?id=qa-deep-link")
@@ -1918,7 +1926,7 @@ for (const returnToAccount of [false, true]) {
     if (returnToAccount) {
       await expect(page.getByRole("heading", { name: "登录后继续创作" })).toBeVisible()
     } else {
-      await expect(page.locator(".effect-card")).toHaveCount(4)
+      await expect(page.locator('[data-concept="character"]')).toBeVisible()
     }
     await page.evaluate(() => (window as unknown as { activateQaSession: () => void }).activateQaSession())
     await expect(page.getByRole("button", { name: "查看金币余额", exact: true })).toContainText("500")

@@ -813,7 +813,13 @@
       return `<button class="effect-card" data-effect="${esc(effect.slug)}">${surface(effect, category, index)}<span class="card-shade"></span><span class="play-orb">${icons.play}</span><span class="card-meta"><small>${esc(effect.title_en)}</small><h2>${esc(effect.title_zh)}</h2><p>${effect.input_image_count} 张照片 · ${lowest} ✦ 起</p></span></button>`
     }).join("")
     const concepts = creativeThemes.map(({ id, number, title, copy }) => `<button class="concept-card" data-concept="${id}" aria-label="查看${title}创作流程"><span class="concept-number">${number}</span><span class="concept-status">流程演示</span><strong>${title}</strong><p>${copy}</p><span class="concept-link">查看方案 ${icons.arrow}</span></button>`).join("")
-    const catalogSection = state.catalogError
+    const catalogAvailable = state.commerceStatus === "ready"
+      && ((uploadsAllowed() && generationAllowed())
+        || (internalAcceptanceLanding && state.commerce?.internal_sign_in_enabled === true)
+        || (generationAcceptanceLanding && state.commerce?.generation_acceptance_mode === true))
+    const catalogSection = !catalogAvailable
+      ? `<div class="empty-panel" data-creative-preview-closed><h2>首批创作效果筹备中</h2><p>目前仅开放流程预览；暂不接收照片、生成任务或付款。</p></div>`
+      : state.catalogError
       ? `<div class="catalog-error">现有目录暂时无法读取<br>${esc(state.catalogError)}<br><button class="secondary-button" data-retry-catalog>重新加载</button></div>`
       : `<div class="segmented-scroll" role="tablist">${categoryTabs}</div><div class="section-head"><div><div class="category-meta">${esc(category?.name_en || "")} / ${category?.effects?.length || 0} AI MOTIONS</div><h2>现有内部验收效果</h2></div></div>${cards ? `<div class="effect-grid">${cards}</div>` : `<div class="empty-panel">${icons.layers}<h2>${state.catalog ? "该分类暂无效果" : "正在读取现有目录"}</h2><p>新主题完成测试和审核后会在这里展示。</p></div>`}`
     return shell(`<section class="page home-page page-enter">${header()}<div class="creative-intro"><span class="creative-kicker">VIREAL / CREATIVE STUDIO</span><h1>让好玩的想法<br><span>动起来</span></h1><p>用原创角色、宠物和日常物品创作轻松短动画。先体验创作流程；新效果尚未开放上传或生成。</p></div><div class="concept-grid" aria-label="创作主题流程演示">${concepts}</div>${catalogSection}</section>`, "home")
@@ -835,14 +841,16 @@
       const taskId = state.commerce?.generation_acceptance_task_id
       return shell(`<section class="page screen-page">${header()}<h1>${paymentText("一次性生成验收暂不可提交", "One-time generation unavailable")}</h1><p>${paymentText("未获授权、窗口已到期或名额已使用。只可查询已有任务，不会重新生成。", "Not authorized, expired or already used. Existing tasks remain readable; no resubmission.")}</p>${taskId ? `<button class="primary-button" data-open-task="${esc(taskId)}">${paymentText("查看已有任务", "View existing task")}</button>` : ""}</section>`, "")
     }
+    if (generationAcceptanceRestricted() && !selectedVariant(effectBySlug(params.get("video")) || allEffects()[0])) {
+      return shell(`<section class="page screen-page">${header()}<h1>${paymentText("仅单人舞蹈 5 秒可验收", "Only dance-1 / 5 seconds is permitted")}</h1><button data-effect="dance-1" class="primary-button">${paymentText("前往验收效果", "Open acceptance effect")}</button></section>`)
+    }
+    if (!uploadsAllowed() || !generationAllowed()) {
+      return shell(`<section class="page screen-page page-enter" data-service-closed>${header()}<h1 class="screen-title">${paymentText("创作暂未开放", "Creation unavailable")}</h1><div class="empty-panel"><h2>${paymentText("目前仅开放流程预览", "Creative preview only")}</h2><p>${paymentText("暂不接收照片、生成任务或付款。", "Uploads, generation and payments are unavailable.")}</p>${state.commerceStatus === "loading" ? `<p role="status">${paymentText("正在确认服务状态…", "Checking availability…")}</p>` : ""}<button class="secondary-button" data-refresh-availability>${paymentText("重新查询服务状态", "Check availability again")}</button></div><button class="primary-button" data-route="home">${paymentText("查看创作预告", "Explore creative previews")}</button></section>`, "")
+    }
     const effect = effectBySlug(params.get("video")) || allEffects()[0]
     if (!effect) return homePage()
     const category = categoryFor(effect)
     const variant = selectedVariant(effect)
-    if (generationAcceptanceRestricted() && !variant) return shell(`<section class="page screen-page">${header()}<h1>${paymentText("仅单人舞蹈 5 秒可验收", "Only dance-1 / 5 seconds is permitted")}</h1><button data-effect="dance-1" class="primary-button">${paymentText("前往验收效果", "Open acceptance effect")}</button></section>`)
-    if (!uploadsAllowed() || !generationAllowed()) {
-      return shell(`<section class="page screen-page page-enter" data-service-closed>${header()}<h1 class="screen-title">${esc(effect.title_zh)}</h1><div class="empty-panel"><h2>${paymentText("暂未开放，仅供浏览", "Preview only — creation is unavailable")}</h2><p>${paymentText("上传和生成当前不可用。注册与充值状态单独控制，请勿提交照片或重复操作。", "Uploads and generation are unavailable. Registration and recharge are controlled separately.")}</p>${state.commerceStatus === "loading" ? `<p role="status">${paymentText("正在确认服务状态…", "Checking availability…")}</p>` : ""}<button class="secondary-button" data-refresh-availability>${paymentText("重新查询服务状态", "Check availability again")}</button></div><button class="primary-button" data-route="home">${paymentText("返回浏览效果", "Browse effects")}</button></section>`, "")
-    }
     const enough = state.wallet && variant && state.wallet.balance >= variant.coin_cost
     const uploaded = state.uploads.filter((entry) => entry?.id).length
     const uploading = state.uploads.some((entry) => entry?.pending)
