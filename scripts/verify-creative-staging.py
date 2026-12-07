@@ -144,6 +144,13 @@ def validate_static_preview(html: bytes, app_js: bytes, commit: str) -> None:
     )
     require(meta.get("clerk-publishable-key") == "", "H5 embeds an auth key")
     require("vireal-auth.js" not in document, "H5 loads an auth bundle")
+    require(
+        '<script defer src="/assets/creative-preview.js"></script>' in document,
+        "H5 does not load the isolated preview entry",
+    )
+    require("/assets/vireal-app.js" not in document, "H5 loads the full application")
+    for forbidden in ("/api/v1/", "PayPal", "paypal", "kiss-", "romance-"):
+        require(forbidden not in js, "H5 preview contains legacy business code")
     for marker in (
         "原创角色",
         "宠物趣事",
@@ -187,7 +194,8 @@ def validate_catalog(data: dict) -> None:
 
 
 def check(h5: str, api: str | None, commit: str, *, preview_only: bool = False) -> None:
-    for label, url in (("H5", h5 + "/"), ("H5 script", h5 + "/assets/vireal-app.js")):
+    script = "/assets/creative-preview.js" if preview_only else "/assets/vireal-app.js"
+    for label, url in (("H5", h5 + "/"), ("H5 script", h5 + script)):
         status, body = fetch(url)
         require(status == 200, f"{label} returned HTTP {status}")
         if label == "H5":

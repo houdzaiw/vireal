@@ -367,7 +367,13 @@ class VirealH5ProductionTests(unittest.TestCase):
         self.assertNotIn("/assets/vireal-auth.js", html)
         self.assertFalse((output / "assets" / "vireal-auth.js").exists())
         self.assertFalse((output / "fallback").exists())
-        self.assertTrue((output / "assets" / "vireal-app.js").exists())
+        self.assertIn('/assets/creative-preview.js', html)
+        self.assertNotIn('/assets/vireal-app.js', html)
+        self.assertTrue((output / "assets" / "creative-preview.js").exists())
+        self.assertFalse((output / "assets" / "vireal-app.js").exists())
+        preview_code = (output / "assets" / "creative-preview.js").read_text()
+        for forbidden in ("/api/v1/", "PayPal", "paypal", "kiss-", "romance-"):
+            self.assertNotIn(forbidden, preview_code)
         self.assertEqual(
             (output / "robots.txt").read_text(), "User-agent: *\nDisallow: /\n"
         )

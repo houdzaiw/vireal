@@ -21,6 +21,12 @@ test("static creative preview exposes only three concepts without backend reques
   await page.locator('[data-concept="pet"]').click()
   await expect(page.locator("#app")).toContainText("宠物趣事")
   await expect(page.locator("#app")).toContainText("非 AI 生成结果")
+  await page.getByRole("button", { name: "轻跳" }).click()
+  await expect(page.locator(".concept-stage.motion-hop")).toBeVisible()
+  await page.goto("/#concept?theme=object")
+  await expect(page.getByRole("heading", { name: "物品脑洞" })).toBeVisible()
+  await page.goto("/#concept?theme=character")
+  await expect(page.getByRole("heading", { name: "原创角色" })).toBeVisible()
   await page.goto("/#generate?video=kiss-1")
   await expect(page.locator('[data-concept="character"]')).toBeVisible()
   for (const route of ["wallet", "login", "account", "register"]) {

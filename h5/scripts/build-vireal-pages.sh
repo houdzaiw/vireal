@@ -80,6 +80,8 @@ sed \
 if [[ "$creative_preview_only" == "1" ]]; then
   grep -v '<script defer src="/assets/vireal-auth.js"></script>' "$output_dir/index.html" > "$output_dir/index.tmp"
   mv "$output_dir/index.tmp" "$output_dir/index.html"
+  sed 's|/assets/vireal-app.js|/assets/creative-preview.js|' "$output_dir/index.html" > "$output_dir/index.tmp"
+  mv "$output_dir/index.tmp" "$output_dir/index.html"
 else
   sed \
     -e "s|__VIREAL_API_BASE_URL__|$escaped_api_base_url|g" \
@@ -95,12 +97,19 @@ else
     --outfile="$output_dir/assets/vireal-auth.js"
 fi
 
-"$esbuild_bin" "$source_dir/vireal-app.js" \
+app_entry="$source_dir/vireal-app.js"
+app_output="$output_dir/assets/vireal-app.js"
+if [[ "$creative_preview_only" == "1" ]]; then
+  app_entry="$source_dir/creative-preview.js"
+  app_output="$output_dir/assets/creative-preview.js"
+fi
+
+"$esbuild_bin" "$app_entry" \
   --bundle \
   --format=iife \
   --platform=browser \
   --minify \
-  --outfile="$output_dir/assets/vireal-app.js"
+  --outfile="$app_output"
 
 awk '/<style>/{capture=1;next}/<\/style>/{capture=0}capture' \
   "$prototype_dir/prototype_v1.2.html" > "$output_dir/assets/vireal-v1.2.css"

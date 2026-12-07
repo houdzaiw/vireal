@@ -99,6 +99,8 @@ Worker 保存并标记新视频后，任务进入“作品审核中”，不会�
 
 H5 另提供独立的静态创意预览构建：在 `h5/` 运行 `VIREAL_CREATIVE_PREVIEW_ONLY=1 bun run build`，产物仍位于 `dist/vireal-pages/`。该构建把 API 地址固定为无效的 `https://preview.invalid`，不嵌入 Clerk 公钥，不打包登录脚本或旧版回退页；页面路由只允许首页、三个主题演示页、预览说明和隐私页。旧效果、账户、上传、生成和支付地址会显示预告首页，交互事件也不会触发业务请求。Chromium 与 WebKit 浏览器测试、离线回归和构建产物测试均覆盖该模式。发布后可用 `python3 scripts/verify-creative-staging.py --preview-only --h5 <预发布HTTPS源> --commit <已审阅的40位提交>` 做只读验证。此模式仅适合展示定位与收集页面反馈，**不是可注册、可上传或可生成的 Web 产品**。2026-12-07 已在 Cloudflare Pages 的 Preview 环境为固定开发分支设置 `VIREAL_CREATIVE_PREVIEW_ONLY=1`，部署 `da1db53` 成功，公开响应和浏览器页面核对通过；原 `staging-app.usevireal.com` 仍指向 `b37df55`，未切换其生产分支或自定义域名。
 
+2026-12-07 静态预览进一步改为独立的 `creative-preview.js` 入口；构建产物不再包含旧版 H5 主脚本、身份脚本及旧版回退页，预览脚本中也无 API 路径、PayPal 或退役真人特效标识。只读校验器现在要求独立脚本，预览构建检查及 Chromium/WebKit 测试验证三主题和页面导航。集成版 H5 仍保留原应用脚本，需另行部署和验收。
+
 纯预览版现从每个页面提供预览说明、隐私与联系邮箱入口。说明页只描述当前静态演示，不出现旧 PayPal 套餐、旧真人效果或未开放的服务承诺；浏览器测试确认访问这些页面也没有 API、身份或支付请求。当前说明仍需复核托管日志、地区和运营联系方式，再作为对外正式隐私说明使用。
 
 2026-12-07 只读模型初筛：[Wan 2.7 R2V 的模型说明](https://replicate.com/wan-video/wan-2.7-r2v/readme)描述其支持角色、物品的参考图短视频，2–10 秒；[API 规格](https://replicate.com/wan-video/wan-2.7-r2v/api/schema)当前显示按输出秒数计费约 $0.10/秒，5 秒基础模型费用约 $0.50，尚未计入失败重试、审核、存储和交付成本。这使它成为首个新主题的**待测候选**，不是质量、商用许可或盈利能力已通过的结论。[Replicate 条款](https://replicate.com/terms)仍要求逐一遵守模型自身的第三方许可，[可接受使用政策](https://replicate.com/acceptable-use-policy)禁止侵权等用途。尚未用有权素材实际生成、确认该具体模型的商用许可或记录成功率；在此之前不创建公开可售效果。

@@ -22,6 +22,7 @@ class CreativeStagingVerifierTests(unittest.TestCase):
             '<meta name="vireal-release-commit" content="' + commit + '">'
             '<meta name="vireal-api-base-url" content="https://preview.invalid">'
             '<meta name="clerk-publishable-key" content="">'
+            '<script defer src="/assets/creative-preview.js"></script>'
         ).encode()
         js = "原创角色 宠物趣事 物品脑洞 界面动效示意 · 非 AI 生成结果 首批创作效果筹备中 预览说明与使用规则 隐私与数据".encode()
         verifier.validate_static_preview(html, js, commit)
@@ -36,13 +37,14 @@ class CreativeStagingVerifierTests(unittest.TestCase):
             html.replace(b"https://preview.invalid", b"https://api.example.com"),
             html.replace(b'content="1"', b'content="0"'),
             html + b'<script src="/assets/vireal-auth.js"></script>',
+            html + b'<script src="/assets/vireal-app.js"></script>',
         ):
             with self.subTest(bad=bad), self.assertRaises(verifier.CheckError):
                 verifier.validate_static_preview(bad, js, commit)
 
         responses = {
             "https://preview.example.com/": (200, html),
-            "https://preview.example.com/assets/vireal-app.js": (200, js),
+            "https://preview.example.com/assets/creative-preview.js": (200, js),
             "https://preview.example.com/robots.txt": (
                 200,
                 b"User-agent: *\nDisallow: /\n",
@@ -55,6 +57,9 @@ class CreativeStagingVerifierTests(unittest.TestCase):
                 "https://preview.example.com", None, commit, preview_only=True
             )
         self.assertEqual(fetch.call_count, 3)
+        for legacy in (b"/api/v1/", b"PayPal", b"kiss-1", b"romance-1"):
+            with self.subTest(legacy=legacy), self.assertRaises(verifier.CheckError):
+                verifier.validate_static_preview(html, js + legacy, commit)
 
     def test_exact_h5_commit_and_preview_required(self):
         commit = "a" * 40
