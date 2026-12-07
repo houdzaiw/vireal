@@ -3,6 +3,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).with_name("verify-creative-staging.py")
@@ -13,6 +14,42 @@ SPEC.loader.exec_module(verifier)
 
 
 class CreativeStagingVerifierTests(unittest.TestCase):
+    def test_static_preview_requires_separate_release_and_never_checks_api(self):
+        commit = "a" * 40
+        html = (
+            '<meta name="vireal-release" content="creative-preview">'
+            '<meta name="vireal-creative-preview-only" content="1">'
+            '<meta name="vireal-release-commit" content="' + commit + '">'
+            '<meta name="vireal-api-base-url" content="https://preview.invalid">'
+            '<meta name="clerk-publishable-key" content="">'
+        ).encode()
+        js = "原创角色 宠物趣事 物品脑洞 界面动效示意 · 非 AI 生成结果 首批创作效果筹备中".encode()
+        verifier.validate_static_preview(html, js, commit)
+        for bad in (
+            html.replace(b"creative-preview", b"v1.2-production"),
+            html.replace(b"https://preview.invalid", b"https://api.example.com"),
+            html.replace(b'content="1"', b'content="0"'),
+            html + b'<script src="/assets/vireal-auth.js"></script>',
+        ):
+            with self.subTest(bad=bad), self.assertRaises(verifier.CheckError):
+                verifier.validate_static_preview(bad, js, commit)
+
+        responses = {
+            "https://preview.example.com/": (200, html),
+            "https://preview.example.com/assets/vireal-app.js": (200, js),
+            "https://preview.example.com/robots.txt": (
+                200,
+                b"User-agent: *\nDisallow: /\n",
+            ),
+        }
+        with patch.object(
+            verifier, "fetch", side_effect=lambda url, **_: responses[url]
+        ) as fetch:
+            verifier.check(
+                "https://preview.example.com", None, commit, preview_only=True
+            )
+        self.assertEqual(fetch.call_count, 3)
+
     def test_exact_h5_commit_and_preview_required(self):
         commit = "a" * 40
         html = (

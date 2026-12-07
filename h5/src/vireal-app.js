@@ -3,6 +3,7 @@
 
   const apiOrigin = (document.querySelector('meta[name="vireal-api-base-url"]')?.content || "").replace(/\/+$/, "")
   const API = apiOrigin.startsWith("__VIREAL_") ? "http://localhost:8000" : apiOrigin
+  const creativePreviewOnly = document.querySelector('meta[name="vireal-creative-preview-only"]')?.content === "1"
   const POLL_MS = 3500
   const AUTH_WAIT_MS = 15000
   const CONFIG_WAIT_MS = 10000
@@ -141,6 +142,10 @@
   const reviewAwareStatusText = (task) => ({ pending: "作品审核中", rejected: "未通过审核", expired: "审核超时" })[task?.content_review_status] || statusText(task?.status)
 
   function route() {
+    if (creativePreviewOnly) {
+      const [path, query = ""] = (location.hash.slice(1) || "home").split("?")
+      return { name: path === "concept" ? "concept" : "home", params: new URLSearchParams(query) }
+    }
     if (!location.hash && invitationLanding) return { name: "controlled-register", params: new URLSearchParams() }
     const raw = location.hash.slice(1) || "home"
     // Clerk's supported hash router owns slash-prefixed paths such as
@@ -791,6 +796,7 @@
   }
 
   function header() {
+    if (creativePreviewOnly) return `<header class="public-header top-safe"><button class="brand-button" data-route="home"><span class="brand-mark">VIREAL</span><span class="brand-sub">DRAW · MOVE · LAUGH</span></button></header>`
     const initials = state.appUser?.nickname?.slice(0, 2).toUpperCase() || "登录"
     return `<header class="public-header top-safe"><button class="brand-button" data-route="home"><span class="brand-mark">VIREAL</span><span class="brand-sub">DRAW · MOVE · LAUGH</span></button><div class="header-actions"><button class="energy-pill" data-route="wallet" aria-label="查看金币余额">✦ <span>${state.wallet ? state.wallet.balance : "--"}</span></button><button class="avatar-button" data-route="${state.appUser ? "account" : "login"}" aria-label="账户">${esc(initials)}</button></div></header>`
   }
@@ -1027,6 +1033,7 @@
   }
 
   function shell(content, activeNav = null) {
+    if (creativePreviewOnly) activeNav = null
     return `<main class="phone-shell${activeNav === null ? "" : " has-nav"}">${content}${activeNav === null ? "" : nav(activeNav)}</main>`
   }
 
@@ -1471,6 +1478,7 @@
   }
 
   document.addEventListener("submit", (event) => {
+    if (creativePreviewOnly) return
     const form = event.target.closest("[data-report-task]")
     if (!form) return
     event.preventDefault()
@@ -1478,6 +1486,15 @@
   })
 
   document.addEventListener("click", (event) => {
+    if (creativePreviewOnly) {
+      const routeButton = event.target.closest("[data-route]")
+      if (routeButton?.dataset.route === "home") navigate("home")
+      const conceptButton = event.target.closest("[data-concept]")
+      if (conceptButton) navigate("concept", { theme: conceptButton.dataset.concept })
+      const conceptActionButton = event.target.closest("[data-concept-action]")
+      if (conceptActionButton) navigate("concept", { theme: route().params.get("theme") || "character", action: conceptActionButton.dataset.conceptAction })
+      return
+    }
     if (event.target.closest("[data-retry-auth]")) {
       // Explicit resource reload, never a business-operation replay.
       if (authViewVisible() && !state.isSubmitting && !state.checkoutActive) location.reload()
@@ -1587,12 +1604,14 @@
   })
 
   document.addEventListener("change", (event) => {
+    if (creativePreviewOnly) return
     if (event.target.matches("[data-rights-confirmed]")) { state.rightsConfirmed = event.target.checked; return }
     const input = event.target.closest("[data-upload-index]")
     if (input) void uploadImage(Number(input.dataset.uploadIndex), input.files?.[0])
   })
 
   window.addEventListener("hashchange", () => {
+    if (creativePreviewOnly) { render(); return }
     stopTaskPolling()
     clearTimeout(state.playbackTimer)
     const current = route()
@@ -1608,8 +1627,8 @@
     else if (current.name === "generation" && current.params.get("id")) startPolling(current.params.get("id"))
     render()
   })
-  window.addEventListener("online", () => { toast("网络已恢复"); resumeTaskView() })
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) resumeTaskView() })
+  window.addEventListener("online", () => { if (!creativePreviewOnly) { toast("网络已恢复"); resumeTaskView() } })
+  document.addEventListener("visibilitychange", () => { if (!creativePreviewOnly && !document.hidden) resumeTaskView() })
   document.addEventListener("loadeddata", (event) => {
     // Re-arm player-error recovery only after actual media successfully loaded.
     // An invalid fresh address must not create a request loop.
@@ -1625,9 +1644,10 @@
   }, true)
   window.addEventListener("offline", () => toast("网络连接已断开", true))
   window.addEventListener("vireal:clerk-ready", (event) => {
-    observeClerk(event.detail)
+    if (!creativePreviewOnly) observeClerk(event.detail)
   })
   window.addEventListener("vireal:clerk-error", (event) => {
+    if (creativePreviewOnly) return
     clearTimeout(authLoadTimer)
     state.authReady = true
     state.authErrorCode = ["AUTH_NOT_CONFIGURED", "AUTH_LOAD_TIMEOUT"].includes(event.detail?.code)
@@ -1636,16 +1656,19 @@
   })
 
   // Also covers a missing/blocked auth bundle which cannot emit an SDK event.
-  authLoadTimer = setTimeout(() => {
-    if (!window.VirealClerk) {
-      state.authErrorCode = "AUTH_LOAD_TIMEOUT"
-      if (authViewVisible()) render()
-    }
-  }, AUTH_WAIT_MS)
-
-  syncStagingLoginURL()
+  if (!creativePreviewOnly) {
+    authLoadTimer = setTimeout(() => {
+      if (!window.VirealClerk) {
+        state.authErrorCode = "AUTH_LOAD_TIMEOUT"
+        if (authViewVisible()) render()
+      }
+    }, AUTH_WAIT_MS)
+    syncStagingLoginURL()
+  }
   render()
-  void loadCatalog()
-  void loadCommerce()
-  if (window.VirealClerk) observeClerk(window.VirealClerk)
+  if (!creativePreviewOnly) {
+    void loadCatalog()
+    void loadCommerce()
+    if (window.VirealClerk) observeClerk(window.VirealClerk)
+  }
 })()

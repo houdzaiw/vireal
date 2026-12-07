@@ -45,6 +45,29 @@ test("creative theme previews stay available without catalog and never submit bu
   assert.doesNotMatch(outage.html, /现有目录暂时无法读取|effect-card/)
 })
 
+test("static creative preview never reads the API or exposes legacy routes", async () => {
+  const r = runtime({ hash: "#home", creativePreviewOnly: true })
+  await r.settle()
+  assert.equal(r.requests.length, 0)
+  for (const theme of ["character", "pet", "object"]) assert.match(r.html, new RegExp(`data-concept="${theme}"`))
+  assert.doesNotMatch(r.html, /data-route="(?:wallet|account|login)"|effect-card|data-generate|data-upload-index/)
+  await r.click("[data-concept]", { concept: "pet" })
+  await r.visit(r.context.location.hash)
+  assert.match(r.html, /宠物趣事/)
+  await r.click("[data-concept-action]", { conceptAction: "轻跳" })
+  await r.visit(r.context.location.hash)
+  assert.match(r.html, /motion-hop/)
+  for (const legacy of ["#generate?video=kiss-1", "#wallet", "#login", "#account", "#register"]) {
+    await r.visit(legacy)
+    assert.match(r.html, /data-concept="character"/)
+    assert.doesNotMatch(r.html, /kiss-1|data-generate|data-upload-index|data-recharge-product|clerkSignIn/)
+  }
+  await r.click("[data-refresh-availability]")
+  await r.click("[data-retry-catalog]")
+  await r.click("[data-confirm-generation]")
+  assert.equal(r.requests.length, 0)
+})
+
 function clock() {
   let now = 0, id = 0
   const timers = new Map()
@@ -65,7 +88,7 @@ function clock() {
   }
 }
 
-function runtime({ hash = "#login", search = "", config = closed, sdk = null, request, effectCatalog = catalog, language = "zh-CN" } = {}) {
+function runtime({ hash = "#login", search = "", config = closed, sdk = null, request, effectCatalog = catalog, language = "zh-CN", creativePreviewOnly = false } = {}) {
   const time = clock(), documentEvents = new Map(), windowEvents = new Map(), nodes = new Map(), requests = [], observers = new Set(), storage = new Map()
   const epoch = Date.now()
   class FakeDate extends Date {
@@ -110,7 +133,7 @@ function runtime({ hash = "#login", search = "", config = closed, sdk = null, re
   }
   const document = {
     hidden: false,
-    querySelector(selector) { return selector.includes("vireal-api-base-url") ? { content: "https://api.offline.invalid" } : selector.includes("clerk-publishable-key") ? { content: "pk_test_synthetic_offline_only" } : null },
+    querySelector(selector) { return selector.includes("vireal-api-base-url") ? { content: "https://api.offline.invalid" } : selector.includes("clerk-publishable-key") ? { content: "pk_test_synthetic_offline_only" } : selector.includes("vireal-creative-preview-only") ? { content: creativePreviewOnly ? "1" : "0" } : null },
     getElementById: id => nodes.get(id) || null,
     querySelectorAll: () => [],
     addEventListener(type, listener) { documentEvents.set(type, listener) },

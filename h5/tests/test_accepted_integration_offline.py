@@ -376,6 +376,34 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
     def test_h5_workflow_only_adds_history_and_complete_offline_regression(self):
         path = ".github/workflows/test-h5.yml"
         old, new = accepted(path), current(path)
+        preview_steps = (
+            "      - name: Build static creative preview\n"
+            "        run: bun run build\n"
+            "        env:\n"
+            '          VIREAL_CREATIVE_PREVIEW_ONLY: "1"\n'
+            "      - name: Install the selected browser\n"
+            "        env:\n"
+            "          BROWSER_PROJECT: ${{ matrix.browser }}\n"
+            '        run: bunx playwright install --with-deps "$BROWSER_PROJECT"\n'
+            "      - name: Check static creative preview in browser\n"
+            "        env:\n"
+            "          BROWSER_PROJECT: ${{ matrix.browser }}\n"
+            '        run: bun run test:preview --project="$BROWSER_PROJECT"\n'
+        )
+        self.assertEqual(new.count(preview_steps), 1)
+        self.assertLess(
+            new.index(preview_steps), new.index("      - name: Build production H5")
+        )
+        new = new.replace(preview_steps, "", 1)
+        browser_install = (
+            "      - name: Install the selected browser\n"
+            "        env:\n"
+            "          BROWSER_PROJECT: ${{ matrix.browser }}\n"
+            '        run: bunx playwright install --with-deps "$BROWSER_PROJECT"\n'
+        )
+        marker = "      - name: Run 390px, 430px, and desktop browser acceptance\n"
+        self.assertEqual(new.count(marker), 1)
+        new = new.replace(marker, browser_install + marker, 1)
         additions = (
             "          # Offline provenance checks compare against accepted historical commits.\n"
             "          fetch-depth: 0\n",
@@ -561,6 +589,7 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "scripts/test_verify_creative_staging.py",
                 "h5/src/vireal-production.css",
                 "h5/src/vireal-v1.2.html",
+                "h5/scripts/build-vireal-pages.sh",
                 "backend/app/api/routes/app_auth.py",
                 "backend/app/services/clerk_auth.py",
                 "backend/tests/services/test_clerk_auth.py",
@@ -583,6 +612,8 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "h5/tests/browser/vireal-v1.2.spec.ts",
                 "h5/tests/browser/staging-login-acceptance.spec.ts",
                 "h5/tests/browser/pilot-admission.spec.ts",
+                "h5/tests/preview/creative-preview-only.spec.ts",
+                "h5/playwright.preview.config.ts",
                 "h5/playwright.staging-login.config.ts",
                 "h5/tests/unit/login-closure.test.mjs",
                 "h5/tests/test_vireal_h5_prototype.py",

@@ -112,6 +112,42 @@ def validate_h5(html: bytes, app_js: bytes, api: str, commit: str) -> None:
         require(marker in js, "H5 creative preview is incomplete")
 
 
+def validate_static_preview(html: bytes, app_js: bytes, commit: str) -> None:
+    parser = MetaParser()
+    try:
+        document = html.decode("utf-8")
+        parser.feed(document)
+        js = app_js.decode("utf-8")
+    except UnicodeError:
+        raise CheckError("H5 assets are not UTF-8") from None
+    meta = parser.meta
+    require(
+        meta.get("vireal-release-commit") == commit,
+        "H5 commit is not the reviewed commit",
+    )
+    require(
+        meta.get("vireal-release") == "creative-preview",
+        "H5 is not a static preview build",
+    )
+    require(
+        meta.get("vireal-creative-preview-only") == "1", "H5 preview guard is disabled"
+    )
+    require(
+        meta.get("vireal-api-base-url") == "https://preview.invalid",
+        "H5 embeds a live API",
+    )
+    require(meta.get("clerk-publishable-key") == "", "H5 embeds an auth key")
+    require("vireal-auth.js" not in document, "H5 loads an auth bundle")
+    for marker in (
+        "原创角色",
+        "宠物趣事",
+        "物品脑洞",
+        "界面动效示意 · 非 AI 生成结果",
+        "首批创作效果筹备中",
+    ):
+        require(marker in js, "H5 creative preview is incomplete")
+
+
 def validate_config(data: dict) -> None:
     for flag in (
         "registration_enabled",
@@ -142,7 +178,7 @@ def validate_catalog(data: dict) -> None:
             require(slug == "dance-1", "An unqualified legacy effect is public")
 
 
-def check(h5: str, api: str, commit: str) -> None:
+def check(h5: str, api: str | None, commit: str, *, preview_only: bool = False) -> None:
     for label, url in (("H5", h5 + "/"), ("H5 script", h5 + "/assets/vireal-app.js")):
         status, body = fetch(url)
         require(status == 200, f"{label} returned HTTP {status}")
@@ -150,12 +186,19 @@ def check(h5: str, api: str, commit: str) -> None:
             html = body
         else:
             app_js = body
-    validate_h5(html, app_js, api, commit)
+    if preview_only:
+        validate_static_preview(html, app_js, commit)
+    else:
+        require(api is not None, "Staging API origin is required")
+        validate_h5(html, app_js, api, commit)
 
     status, body = fetch(h5 + "/robots.txt", limit=4096)
     require(
         status == 200 and b"Disallow: /" in body, "Staging robots policy is missing"
     )
+    if preview_only:
+        return
+    assert api is not None
     status, body = fetch(api + "/api/v1/utils/health-check/", limit=4096)
     require(status == 200 and body.strip() == b"true", "API health check failed")
     for path, label, validator in (
@@ -173,22 +216,36 @@ def check(h5: str, api: str, commit: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--h5", required=True, help="Closed staging H5 HTTPS origin")
-    parser.add_argument("--api", required=True, help="Staging API HTTPS origin")
+    parser.add_argument("--api", help="Staging API HTTPS origin for integrated checks")
+    parser.add_argument(
+        "--preview-only",
+        action="store_true",
+        help="Check the independent static preview without an API",
+    )
     parser.add_argument("--commit", required=True, help="Reviewed 40-character commit")
     args = parser.parse_args()
     try:
-        h5, api = origin(args.h5), origin(args.api)
+        h5 = origin(args.h5)
+        require(
+            args.preview_only or args.api is not None, "Staging API origin is required"
+        )
+        api = origin(args.api) if args.api else None
         require(
             re.fullmatch(r"[0-9a-f]{40}", args.commit) is not None,
             "Commit must be a 40-character Git SHA",
         )
-        check(h5, api, args.commit)
+        check(h5, api, args.commit, preview_only=args.preview_only)
     except CheckError as exc:
         print(f"Creative staging check failed: {exc}", file=sys.stderr)
         return 1
-    print(
-        "Closed creative H5 public checks passed; runtime and content gates remain separate"
-    )
+    if args.preview_only:
+        print(
+            "Static creative preview checks passed; API and runtime gates remain separate"
+        )
+    else:
+        print(
+            "Closed creative H5 public checks passed; runtime and content gates remain separate"
+        )
     return 0
 
 

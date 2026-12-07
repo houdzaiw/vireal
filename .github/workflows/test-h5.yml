@@ -53,6 +53,18 @@ jobs:
         run: node --test ../edge/test/worker.test.js
       - name: Test independent operations monitor with synthetic transports
         run: node --test ../edge/operations-monitor/monitor.test.mjs
+      - name: Build static creative preview
+        run: bun run build
+        env:
+          VIREAL_CREATIVE_PREVIEW_ONLY: "1"
+      - name: Install the selected browser
+        env:
+          BROWSER_PROJECT: ${{ matrix.browser }}
+        run: bunx playwright install --with-deps "$BROWSER_PROJECT"
+      - name: Check static creative preview in browser
+        env:
+          BROWSER_PROJECT: ${{ matrix.browser }}
+        run: bun run test:preview --project="$BROWSER_PROJECT"
       - name: Build production H5
         run: bun run build
         env:
@@ -70,10 +82,6 @@ jobs:
             echo "Production H5 still contains a bottom-navigation coin entry" >&2
             exit 1
           fi
-      - name: Install the selected browser
-        env:
-          BROWSER_PROJECT: ${{ matrix.browser }}
-        run: bunx playwright install --with-deps "$BROWSER_PROJECT"
       - name: Run 390px, 430px, and desktop browser acceptance
         env:
           BROWSER_PROJECT: ${{ matrix.browser }}

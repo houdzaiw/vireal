@@ -339,6 +339,39 @@ class VirealH5ProductionTests(unittest.TestCase):
         self.assertIn("fallback/v1.1", self.build_script)
         self.assertIn("prototype_v1.1.html", self.build_script)
 
+    def test_static_creative_preview_build_excludes_auth_and_legacy_fallback(
+        self,
+    ) -> None:
+        result = subprocess.run(
+            ["bash", str(BUILD_SCRIPT)],
+            env={
+                **os.environ,
+                "VIREAL_RELEASE_COMMIT": REVIEWED_COMMIT,
+                "VIREAL_CREATIVE_PREVIEW_ONLY": "1",
+                "VIREAL_API_BASE_URL": "https://api.example.com",
+                "VITE_CLERK_PUBLISHABLE_KEY": "pk_test_ci_dummy",
+            },
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = ROOT / "dist" / "vireal-pages"
+        html = (output / "index.html").read_text(encoding="utf-8")
+        self.assertIn('name="vireal-release" content="creative-preview"', html)
+        self.assertIn('name="vireal-creative-preview-only" content="1"', html)
+        self.assertIn(
+            'name="vireal-api-base-url" content="https://preview.invalid"', html
+        )
+        self.assertIn('name="clerk-publishable-key" content=""', html)
+        self.assertNotIn("/assets/vireal-auth.js", html)
+        self.assertFalse((output / "assets" / "vireal-auth.js").exists())
+        self.assertFalse((output / "fallback").exists())
+        self.assertTrue((output / "assets" / "vireal-app.js").exists())
+        self.assertEqual(
+            (output / "robots.txt").read_text(), "User-agent: *\nDisallow: /\n"
+        )
+
     def test_production_assets_are_local(self) -> None:
         self.assertNotIn("cdn.tailwindcss.com", self.html)
         self.assertIn("/assets/vireal-v1.2.css", self.html)
