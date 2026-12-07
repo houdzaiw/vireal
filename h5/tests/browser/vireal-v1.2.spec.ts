@@ -160,6 +160,22 @@ test("closed creative studio previews all themes without uploads or purchases", 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
+test("refund help follows the live recharge gate instead of advertising old prices", async ({ page }) => {
+  await mockPublicApi(page)
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: false, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: false, generation_enabled: false, products: [],
+  } }))
+  await page.goto("/#refunds")
+  await expect(page.getByText("New recharge is closed and no packages are available for purchase.", { exact: false })).toBeVisible()
+  await expect(page.getByText("$5.99", { exact: false })).toHaveCount(0)
+
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: paymentConfig }))
+  await page.reload()
+  await expect(page.getByText("Prices and credit amounts shown in the wallet and by the server apply.", { exact: false })).toBeVisible()
+  await expect(page.getByText("$5.99", { exact: false })).toHaveCount(0)
+})
+
 test("generation acceptance only shows dance 5 seconds, without payment or automatic submission", async ({ page }) => {
   await mockGenerationAcceptance(page)
   const mutations: string[] = []
