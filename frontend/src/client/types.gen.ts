@@ -438,6 +438,10 @@ export type AdminUploadReview = {
      * Idempotency Key
      */
     idempotency_key: string;
+    /**
+     * Review Checks
+     */
+    review_checks?: Array<'usage_rights' | 'effect_scope' | 'content_safety'>;
 };
 
 /**

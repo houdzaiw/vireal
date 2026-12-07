@@ -15,6 +15,18 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { createIdempotencyKey } from "@/utils"
 
+const reviewChecks = [
+  { id: "usage_rights", label: "已核对用户的素材使用权声明；权属不明时拒绝" },
+  {
+    id: "effect_scope",
+    label: "素材符合本次预期用途；首期创意生成不接受真人肖像",
+  },
+  {
+    id: "content_safety",
+    label: "未发现色情露骨、未授权角色或商标、冒充及欺骗性内容",
+  },
+] as const
+
 export const Route = createFileRoute("/_layout/upload-reviews")({
   component: UploadReviews,
   beforeLoad: async () => {
@@ -32,6 +44,7 @@ function UploadReviews() {
   )
   const [reason, setReason] = useState("")
   const [confirmed, setConfirmed] = useState(false)
+  const [checkedRules, setCheckedRules] = useState<string[]>([])
   const selectedId = useRef("")
   const requestKeys = useRef(
     new Map<string, { signature: string; key: string }>(),
@@ -55,6 +68,7 @@ function UploadReviews() {
     setPreview(null)
     setReason("")
     setConfirmed(false)
+    setCheckedRules([])
   }
   const loadPreview = useMutation({
     mutationFn: async (id: string) => {
@@ -81,6 +95,12 @@ function UploadReviews() {
       id: selected?.id,
       decision,
       reason: reason.trim(),
+      review_checks:
+        decision === "approve"
+          ? reviewChecks
+              .map(({ id }) => id)
+              .filter((id) => checkedRules.includes(id))
+          : [],
     })
     const previous = requestKeys.current.get(decision)
     if (previous?.signature === signature) return previous.key
@@ -96,6 +116,12 @@ function UploadReviews() {
           decision,
           reason: reason.trim(),
           idempotency_key: keyFor(decision),
+          review_checks:
+            decision === "approve"
+              ? reviewChecks
+                  .map(({ id }) => id)
+                  .filter((id) => checkedRules.includes(id))
+              : [],
         },
       }),
     onSuccess: async (_response, decision) => {
@@ -104,8 +130,13 @@ function UploadReviews() {
       setPreview(null)
       setSelected(null)
       setConfirmed(false)
+      setCheckedRules([])
       toast.success(
-        decision === "approve" ? "已批准素材用于生成" : "已拒绝并删除素材",
+        decision === "approve"
+          ? selected?.effect_id
+            ? "已批准素材用于指定效果"
+            : "已批准素材；未绑定效果，不能用于生成"
+          : "已拒绝并删除素材",
       )
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["admin-upload-reviews"] }),
@@ -124,6 +155,7 @@ function UploadReviews() {
       confirmed &&
       !busy,
   )
+  const canApprove = canReview && checkedRules.length === reviewChecks.length
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -230,9 +262,30 @@ function UploadReviews() {
                   />
                   我已查看原图并按素材审核规则作出决定；拒绝会删除该素材。
                 </label>
+                <fieldset className="space-y-2 rounded border p-3">
+                  <legend className="px-1 text-sm font-medium">
+                    批准前逐项核查
+                  </legend>
+                  {reviewChecks.map(({ id, label }) => (
+                    <label key={id} className="flex items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={checkedRules.includes(id)}
+                        onChange={(event) =>
+                          setCheckedRules((current) =>
+                            event.target.checked
+                              ? [...current, id]
+                              : current.filter((item) => item !== id),
+                          )
+                        }
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </fieldset>
                 <div className="flex gap-2">
                   <Button
-                    disabled={!canReview || !selected.rights_confirmed}
+                    disabled={!canApprove || !selected.rights_confirmed}
                     onClick={() => review.mutate("approve")}
                   >
                     批准素材

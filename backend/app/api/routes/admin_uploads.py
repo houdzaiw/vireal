@@ -67,10 +67,17 @@ class AdminUploadsPublic(SQLModel):
     count: int
 
 
+UploadReviewCheck = Literal["usage_rights", "effect_scope", "content_safety"]
+REQUIRED_UPLOAD_REVIEW_CHECKS = frozenset(
+    {"usage_rights", "effect_scope", "content_safety"}
+)
+
+
 class AdminUploadReview(SQLModel):
     decision: Literal["approve", "reject"]
     reason: str = Field(min_length=5, max_length=500)
     idempotency_key: str = Field(min_length=8, max_length=120)
+    review_checks: list[UploadReviewCheck] = Field(default_factory=list)
 
 
 def _get_upload(session: SessionDep, upload_id: uuid.UUID) -> AppUpload:
@@ -186,6 +193,11 @@ def review_upload(
     else:
         if settings.ENVIRONMENT != "local" and not upload.rights_confirmed:
             raise HTTPException(409, "Source image rights were not confirmed")
+        if (
+            len(body.review_checks) != len(REQUIRED_UPLOAD_REVIEW_CHECKS)
+            or set(body.review_checks) != REQUIRED_UPLOAD_REVIEW_CHECKS
+        ):
+            raise HTTPException(422, "Complete the source image review checklist")
         upload.review_status = "approved"
     upload.reviewed_at = now
     upload.reviewed_by_admin_id = current_admin.id

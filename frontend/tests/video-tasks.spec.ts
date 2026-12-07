@@ -293,6 +293,11 @@ test("source image review requires private preview and explicit decision", async
       const body = route.request().postDataJSON()
       expect(body.reason).toBe("Reviewed synthetic image")
       expect(body.idempotency_key).toBeTruthy()
+      expect(body.review_checks).toEqual([
+        "usage_rights",
+        "effect_scope",
+        "content_safety",
+      ])
       decisions.push(body.decision)
       await route.fulfill({
         json: {
@@ -310,10 +315,14 @@ test("source image review requires private preview and explicit decision", async
   await page
     .getByLabel("审核原因（至少 5 字）")
     .fill("Reviewed synthetic image")
-  await page.getByRole("checkbox").check()
+  await page.getByLabel(/我已查看原图/).check()
   await expect(approve).toBeDisabled()
   await page.getByRole("button", { name: "加载私有预览" }).click()
   await expect(page.getByAltText("待审核用户源照片")).toBeVisible()
+  await page.getByLabel(/已核对用户的素材使用权声明/).check()
+  await page.getByLabel(/素材符合本次预期用途/).check()
+  await expect(approve).toBeDisabled()
+  await page.getByLabel(/未发现色情露骨/).check()
   await approve.click()
   await expect.poll(() => previews).toBe(1)
   await expect.poll(() => decisions).toEqual(["approve"])

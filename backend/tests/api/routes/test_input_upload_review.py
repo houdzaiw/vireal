@@ -101,7 +101,17 @@ def test_pending_image_needs_review_and_owner_only_preview(
         "decision": "approve",
         "reason": "Reviewed source image",
         "idempotency_key": f"qa-{uuid.uuid4()}",
+        "review_checks": ["usage_rights", "effect_scope", "content_safety"],
     }
+    incomplete = {**body, "review_checks": ["usage_rights", "effect_scope"]}
+    assert (
+        client.post(
+            f"{admin_base}/{upload.id}/content-review",
+            headers=admin_headers,
+            json=incomplete,
+        ).status_code
+        == 422
+    )
     approved = client.post(
         f"{admin_base}/{upload.id}/content-review",
         headers=admin_headers,
@@ -135,10 +145,12 @@ def test_rejection_deletes_source_and_unconfirmed_rights_cannot_be_approved(
         "decision": "approve",
         "reason": "Reviewed source image",
         "idempotency_key": f"qa-{uuid.uuid4()}",
+        "review_checks": ["usage_rights", "effect_scope", "content_safety"],
     }
     assert client.post(path, headers=admin_headers, json=body).status_code == 409
     body["decision"] = "reject"
     body["idempotency_key"] = f"qa-{uuid.uuid4()}"
+    body["review_checks"] = []
     rejected = client.post(path, headers=admin_headers, json=body)
     assert rejected.status_code == 200
     assert rejected.json()["review_status"] == "rejected"
