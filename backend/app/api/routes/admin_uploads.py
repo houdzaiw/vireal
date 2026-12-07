@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -125,7 +125,11 @@ def read_uploads(
 
 
 @router.get("/{upload_id}/review-image", response_class=Response)
-def read_image_for_review(session: SessionDep, upload_id: uuid.UUID) -> Response:
+def read_image_for_review(
+    session: SessionDep,
+    upload_id: uuid.UUID,
+    current_admin: User = Depends(get_current_active_superuser),
+) -> Response:
     upload = session.get(AppUpload, upload_id)
     if upload is None:
         raise HTTPException(404, "Image upload not found")
@@ -139,6 +143,14 @@ def read_image_for_review(session: SessionDep, upload_id: uuid.UUID) -> Response
         image = get_image_storage().read_app_image(upload.url)
     except ImageStorageError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
+    crud.create_app_admin_operation_log(
+        session=session,
+        admin_user=current_admin,
+        action="app_upload.review_image_opened",
+        target_type="app_upload",
+        target_id=upload.id,
+        summary="Private source image preview opened",
+    )
     return Response(
         content=image.content,
         media_type=image.content_type,
@@ -198,6 +210,17 @@ def review_upload(
             or set(body.review_checks) != REQUIRED_UPLOAD_REVIEW_CHECKS
         ):
             raise HTTPException(422, "Complete the source image review checklist")
+        preview = session.exec(
+            select(AppAdminOperationLog.id).where(
+                AppAdminOperationLog.admin_user_id == current_admin.id,
+                AppAdminOperationLog.target_type == "app_upload",
+                AppAdminOperationLog.target_id == upload.id,
+                AppAdminOperationLog.action == "app_upload.review_image_opened",
+                col(AppAdminOperationLog.created_at) >= now - timedelta(minutes=15),
+            )
+        ).first()
+        if preview is None:
+            raise HTTPException(409, "Open the private source image before approval")
         upload.review_status = "approved"
     upload.reviewed_at = now
     upload.reviewed_by_admin_id = current_admin.id

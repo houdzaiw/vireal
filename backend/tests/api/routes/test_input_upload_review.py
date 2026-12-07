@@ -7,12 +7,18 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api import deps
 from app.api.routes import admin_uploads, app_video_tasks
 from app.core.config import settings
-from app.models import AppEffect, AppEffectCategory, AppUpload, AppUser
+from app.models import (
+    AppAdminOperationLog,
+    AppEffect,
+    AppEffectCategory,
+    AppUpload,
+    AppUser,
+)
 from app.services.storage import ReadImage
 from tests.utils.app_user import app_authentication_headers
 
@@ -92,17 +98,48 @@ def test_pending_image_needs_review_and_owner_only_preview(
     assert client.get(admin_base, headers=owner_headers).status_code in (401, 403, 404)
     assert client.get(admin_base, headers=superuser_token_headers).status_code == 403
     assert client.get(admin_base, headers=admin_headers).json()["count"] >= 1
-    preview = client.get(
-        f"{admin_base}/{upload.id}/review-image", headers=admin_headers
-    )
-    assert preview.status_code == 200
-    assert preview.headers["cache-control"] == "private, no-store"
     body = {
         "decision": "approve",
         "reason": "Reviewed source image",
         "idempotency_key": f"qa-{uuid.uuid4()}",
         "review_checks": ["usage_rights", "effect_scope", "content_safety"],
     }
+    assert (
+        client.post(
+            f"{admin_base}/{upload.id}/content-review",
+            headers=admin_headers,
+            json=body,
+        ).status_code
+        == 409
+    )
+    preview = client.get(
+        f"{admin_base}/{upload.id}/review-image", headers=admin_headers
+    )
+    assert preview.status_code == 200
+    assert preview.headers["cache-control"] == "private, no-store"
+    preview_log = db.exec(
+        select(AppAdminOperationLog).where(
+            AppAdminOperationLog.target_id == upload.id,
+            AppAdminOperationLog.action == "app_upload.review_image_opened",
+        )
+    ).one()
+    preview_log.created_at = datetime.now(UTC) - timedelta(minutes=16)
+    db.add(preview_log)
+    db.commit()
+    assert (
+        client.post(
+            f"{admin_base}/{upload.id}/content-review",
+            headers=admin_headers,
+            json=body,
+        ).status_code
+        == 409
+    )
+    assert (
+        client.get(
+            f"{admin_base}/{upload.id}/review-image", headers=admin_headers
+        ).status_code
+        == 200
+    )
     incomplete = {**body, "review_checks": ["usage_rights", "effect_scope"]}
     assert (
         client.post(
