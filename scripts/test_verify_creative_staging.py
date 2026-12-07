@@ -25,6 +25,8 @@ class CreativeStagingVerifierTests(unittest.TestCase):
         ).encode()
         js = "原创角色 宠物趣事 物品脑洞 界面动效示意 · 非 AI 生成结果 首批创作效果筹备中 预览说明与使用规则 隐私与数据".encode()
         verifier.validate_static_preview(html, js, commit)
+        escaped_js = js.decode().encode("unicode_escape")
+        verifier.validate_static_preview(html, escaped_js, commit)
         with self.assertRaises(verifier.CheckError):
             verifier.validate_static_preview(
                 html, b"old preview without notices", commit

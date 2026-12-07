@@ -84,6 +84,12 @@ def json_object(body: bytes, label: str) -> dict:
     return data
 
 
+def has_js_marker(js: str, marker: str) -> bool:
+    """Match source text or esbuild's ASCII-escaped browser bundle."""
+    escaped = marker.encode("unicode_escape").decode("ascii")
+    return marker in js or escaped.lower() in js.lower()
+
+
 def validate_h5(html: bytes, app_js: bytes, api: str, commit: str) -> None:
     parser = MetaParser()
     try:
@@ -109,7 +115,7 @@ def validate_h5(html: bytes, app_js: bytes, api: str, commit: str) -> None:
         "界面动效示意 · 非 AI 生成结果",
         "首批创作效果筹备中",
     ):
-        require(marker in js, "H5 creative preview is incomplete")
+        require(has_js_marker(js, marker), "H5 creative preview is incomplete")
 
 
 def validate_static_preview(html: bytes, app_js: bytes, commit: str) -> None:
@@ -147,7 +153,7 @@ def validate_static_preview(html: bytes, app_js: bytes, commit: str) -> None:
         "预览说明与使用规则",
         "隐私与数据",
     ):
-        require(marker in js, "H5 creative preview is incomplete")
+        require(has_js_marker(js, marker), "H5 creative preview is incomplete")
 
 
 def validate_config(data: dict) -> None:
