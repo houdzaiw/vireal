@@ -556,6 +556,7 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "backend/app/alembic/versions/4d3e2f1a0b9c_retire_intimacy_effects.py",
                 "backend/tests/api/routes/test_live_acceptance_access.py",
                 "docs/creative-reposition-20261205.md",
+                "docs/creative-content-review-sop.md",
                 "h5/src/vireal-production.css",
                 "h5/src/vireal-v1.2.html",
                 "backend/app/api/routes/app_auth.py",
