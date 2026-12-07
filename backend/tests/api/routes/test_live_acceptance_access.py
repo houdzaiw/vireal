@@ -249,3 +249,13 @@ def test_retired_intimacy_effects_ignore_stale_launch_allowlist(monkeypatch):
     assert launch_effect_allowed("dance-1")
     assert not launch_effect_allowed("kiss-1")
     assert not launch_effect_allowed("romance-1")
+
+
+def test_staging_catalog_uses_explicit_launch_allowlist(monkeypatch):
+    from app.services.commercial_access import launch_effect_allowed
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
+    monkeypatch.setattr(settings, "APP_LAUNCH_EFFECT_SLUGS", ["dance-1"])
+    assert launch_effect_allowed("dance-1")
+    assert not launch_effect_allowed("anime-1")
+    assert not launch_effect_allowed("kiss-1")

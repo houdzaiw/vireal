@@ -557,6 +557,8 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "backend/tests/api/routes/test_live_acceptance_access.py",
                 "docs/creative-reposition-20261205.md",
                 "docs/creative-content-review-sop.md",
+                "scripts/verify-creative-staging.py",
+                "scripts/test_verify_creative_staging.py",
                 "h5/src/vireal-production.css",
                 "h5/src/vireal-v1.2.html",
                 "backend/app/api/routes/app_auth.py",

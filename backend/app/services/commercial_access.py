@@ -147,9 +147,9 @@ def launch_effect_allowed(slug: str) -> bool:
     # older deployment still has them in APP_LAUNCH_EFFECT_SLUGS.
     if slug.startswith(("kiss-", "romance-")):
         return False
-    return (
-        settings.ENVIRONMENT != "production" or slug in settings.APP_LAUNCH_EFFECT_SLUGS
-    )
+    # Staging is a public preview origin too. Only local development can browse
+    # the full legacy fixture catalog while new themes are being qualified.
+    return settings.ENVIRONMENT == "local" or slug in settings.APP_LAUNCH_EFFECT_SLUGS
 
 
 def acceptance_subject_allowed(*, subject: str, issuer: str) -> bool:
