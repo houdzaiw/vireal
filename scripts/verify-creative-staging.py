@@ -144,6 +144,8 @@ def validate_static_preview(html: bytes, app_js: bytes, commit: str) -> None:
         "物品脑洞",
         "界面动效示意 · 非 AI 生成结果",
         "首批创作效果筹备中",
+        "预览说明与使用规则",
+        "隐私与数据",
     ):
         require(marker in js, "H5 creative preview is incomplete")
 

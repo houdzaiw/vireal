@@ -144,7 +144,7 @@
   function route() {
     if (creativePreviewOnly) {
       const [path, query = ""] = (location.hash.slice(1) || "home").split("?")
-      return { name: path === "concept" ? "concept" : "home", params: new URLSearchParams(query) }
+      return { name: ["concept", "terms", "privacy"].includes(path) ? path : "home", params: new URLSearchParams(query) }
     }
     if (!location.hash && invitationLanding) return { name: "controlled-register", params: new URLSearchParams() }
     const raw = location.hash.slice(1) || "home"
@@ -952,6 +952,14 @@
   }
 
   function legalPage(kind) {
+    if (creativePreviewOnly) {
+      const support = esc(supportEmail())
+      const heading = kind === "terms" ? "预览说明与使用规则" : "隐私与数据"
+      const copy = kind === "terms"
+        ? "本页面由李启辉（Vireal）提供，仅展示原创角色、宠物趣事和物品脑洞三个创作方向的界面动效示意。示意图和动效不是 AI 生成视频。当前不提供账户注册、照片上传、视频生成或付款；演示内容不是可购买或可交付的商品。真实创作服务开放时将另行公布适用的功能、条款和价格。"
+        : "本预览页面不要求注册，不提供照片上传、视频生成或付款，也不会向身份或支付服务发出请求。访问页面时，网站托管服务会处理提供页面所需的网络请求。如果你主动发邮件反馈，我们会使用邮件地址和内容回复并处理反馈。请勿在反馈邮件中发送敏感照片、证件或银行卡信息；如需查询或删除已发送的个人信息，请通过同一邮箱联系我们。真实创作服务开放前将更新适用的隐私说明。"
+      return shell(`<section class="page screen-page creative-preview-legal">${header()}<h1 class="screen-title">${heading}</h1><div class="profile-card"><p class="screen-copy">${esc(copy)}</p><p class="screen-copy">联系邮箱：<a href="mailto:${support}">${support}</a></p><p class="screen-copy">更新日期：2026-12-07</p></div><button class="secondary-button" data-route="home">返回预览首页</button></section>`)
+    }
     const texts = {
       terms: [paymentText("服务条款", "Terms of service"), paymentText("经营者：李启辉（品牌 Vireal）。Vireal 提供 AI 短视频生成服务，仅限已开放地区使用。原创角色、宠物和物品创意主题仍在设计中，尚未开放生成。现有受控效果如需人物照片，请仅上传你拥有使用权、获得照片中每位成年人物必要授权的素材。禁止未获授权的角色或肖像、侵权、色情、欺骗性及违法内容。生成可能失败或被安全规则拒绝；失败退回金币不代表现金退款。金币仅用于本站生成服务，不可转让、提现或作为通用支付工具。已购买金币不设自动到期；这不代表永久运营或永久保存素材。时长、价格、额度和结果保留时间以服务端说明为准。受控验收不代表公众注册或充值已经开放。", "Operator: Li Qihui (李启辉), trading as Vireal. Vireal provides AI short-video generation in supported regions. Original-character, pet, and object themes are still in design and are not available for generation. For existing controlled effects requiring human photos, upload only media you have rights to use and the necessary consent of every depicted adult. Unlicensed characters or likenesses, infringing, sexually explicit, deceptive, and illegal content are prohibited. Generation may fail or be rejected by safety rules; returned credits are not cash refunds. Credits are non-transferable, cannot be withdrawn, and are only usable for this service. Purchased credits have no automatic expiry; this is not a promise of perpetual operation or permanent media storage. Server-side pricing, limits and retention rules apply. Controlled acceptance does not mean public registration or recharge is open.")],
       privacy: [paymentText("隐私与数据", "Privacy & data"), paymentText("邮箱与身份验证由 Clerk 提供，历史 PayPal 订单由 PayPal 处理；新充值尚未开放，后续收款渠道获批后会更新说明。生成由模型服务商处理，文件存于私有 Cloudflare R2。本站不接收银行卡密码或支付密码。输入照片从上传起保留24小时，成品从保存成功起保留24小时；实际有效期以作品页面的服务端时间为准，播放链接短期有效。订单、账本和审计记录与媒体分别保留，以支持到账、退款和争议处理。请勿上传未经授权的个人信息。联系下方客服申请数据相关处理。", "Clerk handles identity verification. PayPal handled historical PayPal orders; new recharge is closed, and we will update this notice if a future payment provider is approved. Model providers process generation, and private Cloudflare R2 stores media. We do not collect card or payment passwords. Input images are retained for 24 hours from upload; results for 24 hours from successful persistence. The server deadline displayed with your work applies; playback links are short-lived. Orders, ledgers and audit records are retained separately for payment, refund and dispute handling. Do not upload unauthorized personal data. Contact support for data requests.")],
@@ -1034,7 +1042,8 @@
 
   function shell(content, activeNav = null) {
     if (creativePreviewOnly) activeNav = null
-    return `<main class="phone-shell${activeNav === null ? "" : " has-nav"}">${content}${activeNav === null ? "" : nav(activeNav)}</main>`
+    const previewFooter = creativePreviewOnly ? `<footer class="creative-preview-footer"><span>Vireal · 创意短动画预览</span><nav aria-label="预览信息"><a href="#terms">预览说明</a><a href="#privacy">隐私与数据</a><a href="mailto:${esc(supportEmail())}">联系邮箱</a></nav></footer>` : ""
+    return `<main class="phone-shell${activeNav === null ? "" : " has-nav"}">${content}${activeNav === null ? "" : nav(activeNav)}${previewFooter}</main>`
   }
 
   function render() {

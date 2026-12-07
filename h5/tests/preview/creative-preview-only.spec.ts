@@ -21,5 +21,11 @@ test("static creative preview exposes only three concepts without backend reques
     await page.goto(`/#${route}`)
     await expect(page.locator('[data-concept="character"]')).toBeVisible()
   }
+  await page.goto("/#terms")
+  await expect(page.getByRole("heading", { name: "预览说明与使用规则" })).toBeVisible()
+  await expect(page.locator("#app")).not.toContainText("PayPal")
+  await page.goto("/#privacy")
+  await expect(page.getByRole("heading", { name: "隐私与数据" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "联系邮箱" })).toHaveAttribute("href", "mailto:li522903183@gmail.com")
   expect(apiRequests).toEqual([])
 })

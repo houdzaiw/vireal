@@ -23,8 +23,12 @@ class CreativeStagingVerifierTests(unittest.TestCase):
             '<meta name="vireal-api-base-url" content="https://preview.invalid">'
             '<meta name="clerk-publishable-key" content="">'
         ).encode()
-        js = "原创角色 宠物趣事 物品脑洞 界面动效示意 · 非 AI 生成结果 首批创作效果筹备中".encode()
+        js = "原创角色 宠物趣事 物品脑洞 界面动效示意 · 非 AI 生成结果 首批创作效果筹备中 预览说明与使用规则 隐私与数据".encode()
         verifier.validate_static_preview(html, js, commit)
+        with self.assertRaises(verifier.CheckError):
+            verifier.validate_static_preview(
+                html, b"old preview without notices", commit
+            )
         for bad in (
             html.replace(b"creative-preview", b"v1.2-production"),
             html.replace(b"https://preview.invalid", b"https://api.example.com"),
