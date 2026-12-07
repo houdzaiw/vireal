@@ -61,10 +61,10 @@
   function render() {
     const current = route()
     const page = current.name === "concept" ? `concept:${current.params.get("theme") || "character"}` : current.name
-    const focusedAction = requestedActionFocus || (app.contains(document.activeElement) && document.activeElement?.matches("[data-concept-action]")
+    const focusedAction = requestedActionFocus || (document.activeElement && app.contains(document.activeElement) && document.activeElement.matches("[data-concept-action]")
       ? document.activeElement.dataset.conceptAction : null)
     requestedActionFocus = null
-    const headingWasFocused = app.contains(document.activeElement) && document.activeElement?.matches("h1")
+    const headingWasFocused = document.activeElement && app.contains(document.activeElement) && document.activeElement.matches("h1")
     if (current.name === "concept") conceptPage(current.params)
     else if (current.name === "terms" || current.name === "privacy") legalPage(current.name)
     else homePage()

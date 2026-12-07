@@ -1147,10 +1147,10 @@
       ? `${current.name}:${current.params.get("theme") || current.params.get("video") || current.params.get("id") || ""}`
       : current.name
     const active = document.activeElement
-    const focusedAction = requestedActionFocus || (app().contains(active) && active?.matches("[data-concept-action]")
+    const focusedAction = requestedActionFocus || (active && app().contains(active) && active.matches("[data-concept-action]")
       ? active.dataset.conceptAction : null)
     requestedActionFocus = null
-    const headingWasFocused = app().contains(active) && active?.matches("h1")
+    const headingWasFocused = active && app().contains(active) && active.matches("h1")
     app().innerHTML = (pages[current.name] || homePage)()
     if (state.appUser && ["generate", "wallet", "account"].includes(current.name)) app().querySelector(".page")?.insertAdjacentHTML("afterbegin", internalAcceptanceNotice())
     // Balance/order polling must not reinitialize the SDK or payment session.
@@ -1617,7 +1617,7 @@
     if (conceptButton) { navigate("concept", { theme: conceptButton.dataset.concept }); return }
     const conceptActionButton = event.target.closest("[data-concept-action]")
     if (conceptActionButton) {
-      if (conceptActionButton.getAttribute("aria-pressed") === "true") { conceptActionButton.focus(); return }
+      if (conceptActionButton.getAttribute?.("aria-pressed") === "true") { conceptActionButton.focus?.(); return }
       requestedActionFocus = conceptActionButton.dataset.conceptAction
       navigate("concept", { theme: route().params.get("theme") || "character", action: conceptActionButton.dataset.conceptAction })
       return
