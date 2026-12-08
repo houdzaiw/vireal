@@ -42,3 +42,27 @@ test("static creative preview exposes only three concepts without backend reques
   await expect(page.getByRole("link", { name: "联系邮箱" })).toHaveAttribute("href", "mailto:li522903183@gmail.com")
   expect(apiRequests).toEqual([])
 })
+
+test("creative preview remains readable and touchable at phone width", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const [route, selectors] of [
+    ["home", [".concept-card", ".creative-preview-footer a"]],
+    ["concept?theme=character", [".concept-back", ".concept-action", ".creative-preview-footer a"]],
+    ["privacy", [".creative-preview-footer a"]],
+  ] as const) {
+    await page.goto(`/#${route}`)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    for (const selector of selectors) {
+      const minimumHeight = await page.locator(selector).first().evaluate(element => element.getBoundingClientRect().height)
+      expect(minimumHeight, `${route}: ${selector} touch target`).toBeGreaterThanOrEqual(44)
+    }
+  }
+  await page.goto("/#home")
+  const cardWidth = await page.locator(".concept-card").first().evaluate(element => element.getBoundingClientRect().width)
+  expect(cardWidth).toBeGreaterThanOrEqual(300)
+  const cardCopySize = await page.locator(".concept-card p").first().evaluate(element => parseFloat(getComputedStyle(element).fontSize))
+  expect(cardCopySize).toBeGreaterThanOrEqual(12)
+  await page.goto("/#concept?theme=character")
+  const actionSize = await page.locator(".concept-action").first().evaluate(element => parseFloat(getComputedStyle(element).fontSize))
+  expect(actionSize).toBeGreaterThanOrEqual(14)
+})

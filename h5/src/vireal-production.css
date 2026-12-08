@@ -50,28 +50,28 @@ button.status-chip { border:0;cursor:pointer; }
 .status-symbol.failed { color:var(--danger);border-color:rgba(255,159,159,.35); }
 .screen-page > h1:not(.screen-title) { margin:24px 0 0;font-size:28px;letter-spacing:-.035em; }
 .creative-intro { margin: 22px 0 20px; padding: 24px 22px 26px; border: 1px solid rgba(174, 198, 255, .24); border-radius: 24px; background: radial-gradient(circle at 85% 10%, rgba(176, 122, 255, .24), transparent 45%), linear-gradient(135deg, #202143, #111a2a 65%, #142a2b); }
-.creative-kicker { color: #bec8ff; font-size: 10px; font-weight: 700; letter-spacing: .2em; }
+.creative-kicker { color: #bec8ff; font-size: 12px; font-weight: 700; letter-spacing: .2em; }
 .creative-intro h1 { margin: 16px 0 10px; color: #fff; font-size: clamp(29px, 8vw, 40px); line-height: 1.15; letter-spacing: -.04em; }
 .creative-intro h1 span { color: #b7a8ff; }
-.creative-intro p { margin: 0; color: #c6ccd8; font-size: 12px; line-height: 1.7; }
-.concept-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 26px; }
-.concept-card { min-width: 0; padding: 14px 11px; border: 1px solid rgba(255,255,255,.1); border-radius: 16px; background: rgba(255,255,255,.045); text-align: left; cursor: pointer; font: inherit; }
+.creative-intro p { margin: 0; color: #c6ccd8; font-size: 14px; line-height: 1.7; }
+.concept-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 26px; }
+.concept-card { min-width: 0; padding: 16px; border: 1px solid rgba(255,255,255,.1); border-radius: 16px; background: rgba(255,255,255,.045); text-align: left; cursor: pointer; font: inherit; }
 .concept-card:hover, .concept-card:focus-visible { border-color: rgba(183,168,255,.75); background: rgba(183,168,255,.12); }
-.concept-number { color: #b7a8ff; font-size: 11px; font-weight: 700; }
-.concept-status { float: right; color: #9cabb9; font-size: 9px; }
-.concept-card strong { display: block; margin-top: 18px; color: #fff; font-size: 12px; }
-.concept-card p { margin: 7px 0 0; color: #a8b6c0; font-size: 10px; line-height: 1.5; }
-.concept-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 14px; color: #c8baff; font-size: 10px; font-weight: 700; }
+.concept-number { color: #b7a8ff; font-size: 12px; font-weight: 700; }
+.concept-status { float: right; color: #b2c1cd; font-size: 11px; }
+.concept-card strong { display: block; margin-top: 8px; color: #fff; font-size: 14px; }
+.concept-card p { margin: 7px 0 0; color: #b9c8d0; font-size: 12px; line-height: 1.5; }
+.concept-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 14px; color: #d6caff; font-size: 12px; font-weight: 700; }
 .concept-link svg { width: 13px; height: 13px; }
 .concept-page { padding-bottom: 28px; }
-.concept-back { display: inline-flex; align-items: center; gap: 6px; margin: 22px 0 26px; padding: 0; border: 0; background: none; color: #afb8ce; font: inherit; font-size: 11px; cursor: pointer; }
+.concept-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 8px 0 18px; padding: 0 8px; border: 0; background: none; color: #c7d0e1; font: inherit; font-size: 14px; cursor: pointer; }
 .concept-back svg { width: 16px; height: 16px; }
-.concept-eyebrow { color: #b7a8ff; font-size: 10px; font-weight: 700; letter-spacing: .19em; }
+.concept-eyebrow { color: #b7a8ff; font-size: 12px; font-weight: 700; letter-spacing: .19em; }
 .concept-page .screen-title { margin: 8px 0; }
-.concept-lead { margin: 0 0 20px; color: #b3c0cb; font-size: 12px; line-height: 1.6; }
+.concept-lead { margin: 0 0 20px; color: #c4d0d8; font-size: 14px; line-height: 1.6; }
 .concept-stage { position: relative; display: grid; min-height: 280px; overflow: hidden; place-items: center; border: 1px solid rgba(185,169,255,.28); border-radius: 24px; background: radial-gradient(circle at 50% 44%, rgba(182,167,255,.18), transparent 60%), linear-gradient(150deg, #1c2240, #111b27 70%, #133033); }
-.stage-label { position: absolute; top: 14px; left: 15px; color: #c9c8dc; font-size: 9px; }
-.stage-caption { position: absolute; bottom: 17px; color: #e8e7f3; font-size: 11px; }
+.stage-label { position: absolute; top: 14px; left: 15px; color: #e0ddf0; font-size: 12px; }
+.stage-caption { position: absolute; bottom: 17px; color: #e8e7f3; font-size: 13px; }
 .concept-art { width: min(75%, 230px); transform-origin: 50% 72%; }
 .concept-art svg { display: block; width: 100%; height: auto; }
 .motion-wave .wave-arm { transform-origin: 158px 151px; animation: concept-wave 1.2s ease-in-out infinite; }
@@ -79,27 +79,27 @@ button.status-chip { border:0;cursor:pointer; }
 .motion-turn .concept-art { animation: concept-turn 2.5s ease-in-out infinite; }
 .motion-hop .concept-art { animation: concept-hop 1.5s ease-in-out infinite; }
 .concept-actions { display: flex; gap: 9px; margin: 14px 0 26px; }
-.concept-action { padding: 10px 17px; border: 1px solid rgba(255,255,255,.15); border-radius: 999px; background: rgba(255,255,255,.04); color: #d5d9e3; font: inherit; font-size: 11px; cursor: pointer; }
+.concept-action { min-height: 44px; padding: 10px 18px; border: 1px solid rgba(255,255,255,.15); border-radius: 999px; background: rgba(255,255,255,.04); color: #d5d9e3; font: inherit; font-size: 14px; cursor: pointer; }
 .concept-action.selected { border-color: #b7a8ff; background: rgba(183,168,255,.18); color: #fff; }
+.concept-card:focus-visible, .concept-action:focus-visible, .concept-back:focus-visible, .creative-preview-footer a:focus-visible { outline: 2px solid #d6caff; outline-offset: 3px; }
 .concept-section h2 { margin: 0 0 17px; font-size: 17px; }
 .concept-steps { display: grid; gap: 15px; margin: 0; padding: 0; list-style: none; }
 .concept-steps li { display: flex; gap: 13px; }
-.concept-steps li > span { color: #b7a8ff; font-size: 11px; font-weight: 700; }
-.concept-steps strong { font-size: 12px; }
-.concept-steps p { margin: 5px 0 0; color: #aeb8c5; font-size: 11px; line-height: 1.6; }
+.concept-steps li > span { color: #b7a8ff; font-size: 13px; font-weight: 700; }
+.concept-steps strong { font-size: 14px; }
+.concept-steps p { margin: 5px 0 0; color: #c2ccd5; font-size: 13px; line-height: 1.6; }
 .concept-guard { margin: 24px 0 18px; padding: 15px; border: 1px solid rgba(255,255,255,.11); border-radius: 15px; background: rgba(255,255,255,.04); }
-.concept-guard strong { color: #d7d2ff; font-size: 11px; }
-.concept-guard p { margin: 8px 0 0; color: #aeb8c5; font-size: 10px; line-height: 1.7; }
+.concept-guard strong { color: #d7d2ff; font-size: 14px; }
+.concept-guard p { margin: 8px 0 0; color: #c2ccd5; font-size: 12px; line-height: 1.7; }
 .concept-return { width: 100%; }
-.creative-preview-footer { margin: 24px 0 0; padding: 20px 0 max(24px, env(safe-area-inset-bottom)); border-top: 1px solid rgba(255,255,255,.12); color: #9eacb9; font-size: 11px; line-height: 1.6; text-align: center; }
+.creative-preview-footer { margin: 24px 0 0; padding: 20px 0 max(24px, env(safe-area-inset-bottom)); border-top: 1px solid rgba(255,255,255,.12); color: #b8c6d2; font-size: 12px; line-height: 1.6; text-align: center; }
 .creative-preview-footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin-top: 9px; }
-.creative-preview-footer a { color: #c4d9e9; text-decoration: underline; text-underline-offset: 3px; }
+.creative-preview-footer a { display: inline-flex; min-height: 44px; align-items: center; color: #d2e6f3; text-decoration: underline; text-underline-offset: 3px; }
 .creative-preview-legal .profile-card { margin: 18px 0; }
-.creative-preview-legal .screen-copy { line-height: 1.8; }
+.creative-preview-legal .screen-copy { font-size: 14px; line-height: 1.8; }
 @keyframes concept-wave { 50% { transform: rotate(-24deg); } }
 @keyframes concept-tilt { 50% { transform: rotate(11deg); } }
 @keyframes concept-turn { to { transform: rotate(360deg); } }
 @keyframes concept-hop { 50% { transform: translateY(-16px); } }
 @media (prefers-reduced-motion: reduce) { .concept-art, .wave-arm { animation: none !important; } }
 .home-page .section-head h2 { margin: 8px 0 0; color: #fff; font-size: 21px; }
-@media (max-width: 370px) { .concept-grid { grid-template-columns: 1fr; } .concept-card strong { margin-top: 6px; } }
