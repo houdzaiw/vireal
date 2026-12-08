@@ -114,8 +114,9 @@ $ uv run alembic upgrade head
 ```
 
 `scripts/prestart.sh` now checks connectivity and the exact Alembic head without
-changing the database. The API and worker repeat this check when a hosted service
-starts. Apply hosted migrations only as a separate reviewed operation after the
+changing the database. In hosted environments it also checks the runtime role's
+non-admin boundary; the API and worker repeat these checks at startup. Apply
+hosted migrations only as a separate reviewed operation after the
 database TLS, backup and restore gates have passed; do not add a migration command
 to a service start or pre-deploy hook.
 
