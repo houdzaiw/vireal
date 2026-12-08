@@ -305,22 +305,27 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                     )
                     # The closed state may hide stale offers and payment consent;
                     # the accepted checkout, recovery, and order logic stays verbatim.
-                    candidate = candidate.replace(
-                        "const products = available ? offeredProducts.map(",
-                        "const products = offeredProducts.map(",
-                        1,
-                    ).replace(
-                        ').join("") : ""\n    const orders',
-                        ').join("")\n    const orders',
-                        1,
-                    ).replace(
-                        '${products ? `<div class="pack-grid recharge-products">${products}</div>` : ""}',
-                        '<div class="pack-grid recharge-products">${products}</div>',
-                        1,
-                    ).replace(
-                        '${available || resumeOrder || replacementReady ? paymentText("点击支付即确认服务条款与充值说明。", "By paying, you accept the terms and recharge information.") : paymentText("可查看服务条款、隐私说明及历史充值与退款帮助。", "Review the terms, privacy notice, and help for historical recharge and refunds.")}',
-                        '${paymentText("点击支付即确认服务条款与充值说明。", "By paying, you accept the terms and recharge information.")}',
-                        1,
+                    candidate = (
+                        candidate.replace(
+                            "const products = available ? offeredProducts.map(",
+                            "const products = offeredProducts.map(",
+                            1,
+                        )
+                        .replace(
+                            ').join("") : ""\n    const orders',
+                            ').join("")\n    const orders',
+                            1,
+                        )
+                        .replace(
+                            '${products ? `<div class="pack-grid recharge-products">${products}</div>` : ""}',
+                            '<div class="pack-grid recharge-products">${products}</div>',
+                            1,
+                        )
+                        .replace(
+                            '${available || resumeOrder || replacementReady ? paymentText("点击支付即确认服务条款与充值说明。", "By paying, you accept the terms and recharge information.") : paymentText("可查看服务条款、隐私说明及历史充值与退款帮助。", "Review the terms, privacy notice, and help for historical recharge and refunds.")}',
+                            '${paymentText("点击支付即确认服务条款与充值说明。", "By paying, you accept the terms and recharge information.")}',
+                            1,
+                        )
                     )
                 elif name == "taskVisual":
                     # Preserve the accepted render path around the AI label and report hold.
