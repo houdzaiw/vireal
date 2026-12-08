@@ -538,6 +538,13 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "docs/pilot-cost-acceptance.md",
                 "docs/neon-security-acceptance.md",
                 "docs/pilot-resource-release.md",
+                # Hosted API/worker startup checks the reviewed schema without
+                # migrating; CI migrations stay explicit on isolated databases.
+                "backend/README.md",
+                "backend/app/schema_readiness.py",
+                "backend/scripts/prestart.sh",
+                "backend/tests/core/test_schema_readiness.py",
+                "deployment-cloudflare-railway.md",
                 # Isolated qualification only; the dedicated CI policy suite
                 # separately rejects deploys, credentials and persistent storage.
                 ".github/workflows/pilot-offline-acceptance.yml",

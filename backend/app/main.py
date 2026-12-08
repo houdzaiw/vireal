@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import sentry_sdk
@@ -8,12 +9,20 @@ from starlette.staticfiles import StaticFiles
 
 from app.api.main import api_router
 from app.core.config import settings
+from app.schema_readiness import require_schema_ready
 from app.services.media_privacy import install_log_filters, scrub_event
 from app.services.storage import get_local_upload_root
 
 install_log_filters()
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if settings.ENVIRONMENT != "local":
+        require_schema_ready()
+    yield
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
@@ -30,6 +39,7 @@ if settings.SENTRY_DSN and settings.FASTAPI_ENV != "development":
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
+    lifespan=lifespan,
     openapi_url=(
         f"{settings.API_V1_STR}/openapi.json"
         if settings.FASTAPI_ENV == "development" or settings.PUBLIC_API_DOCS_ENABLED

@@ -1,5 +1,11 @@
 # Vireal v1.2: Cloudflare Pages + Railway + Neon
 
+**Historical v1.2 runbook.** The current creative Web release scope and closed
+business gates are in `docs/creative-reposition-20261205.md`. Do not use the old
+catalogue or payment acceptance steps below to open the repositioned product.
+The current `backend/scripts/prestart.sh` checks schema readiness only: a hosted
+database migration and first-user setup require separate review and execution.
+
 This runbook deploys the v1.2 dynamic effect catalog, real coin wallet, FastAPI task API, and PostgreSQL worker without rewriting them for Cloudflare Workers.
 
 For the selected public release, the authoritative commerce/readiness/acceptance
@@ -109,8 +115,9 @@ Restart policy: ALWAYS
 Public target port: 8000
 ```
 
-Bind both `api.usevireal.com` and `admin.usevireal.com` to this service. Run
-migrations here only; do not configure a pre-deploy command on the worker. The
+Bind both `api.usevireal.com` and `admin.usevireal.com` to this service. The API
+pre-deploy command verifies the database revision without migrating it; do not
+configure a pre-deploy command on the worker. The
 admin frontend uses relative `/api` requests, so Cloudflare Access protects both
 the page and its same-origin API calls and FastAPI can verify the forwarded Access
 JWT. FastAPI requires that assertion on the admin login, users, items, and Vireal

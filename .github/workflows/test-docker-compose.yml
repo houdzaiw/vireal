@@ -22,6 +22,7 @@ jobs:
         run: cp .env.example .env
       - run: docker compose build
       - run: docker compose down -v --remove-orphans
+      - run: docker compose run --rm backend bash -c 'alembic upgrade head && python app/initial_data.py'
       - run: docker compose run --rm backend bash scripts/prestart.sh
       - run: docker compose up -d --wait backend adminer
       - name: Test backend is up

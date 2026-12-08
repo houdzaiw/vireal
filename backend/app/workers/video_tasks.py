@@ -18,6 +18,7 @@ from sqlmodel import Session, col, select
 from app.core.config import settings
 from app.core.db import engine
 from app.models import AppCoinLedger, AppUpload, AppVideoTask
+from app.schema_readiness import require_schema_ready
 from app.services.coin_wallet import refund_video_task
 from app.services.storage import ImageStorage, ImageStorageError, get_image_storage
 from app.services.video_task_reconciliation import lock_task, reconcile_video_tasks
@@ -632,6 +633,8 @@ def run_worker(*, stop: threading.Event | None = None) -> None:
         stop = threading.Event()
     if stop.is_set():
         return
+    if settings.ENVIRONMENT != "local":
+        require_schema_ready()
     logger.info("Video task worker started")
     # Scheduling is independent of slow R2/FFmpeg work, not merely a future
     # dispatched after that work has finished. No new service/process is needed.
