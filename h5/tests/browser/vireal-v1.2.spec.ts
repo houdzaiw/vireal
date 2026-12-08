@@ -268,6 +268,25 @@ test("signed-in account opens the full privacy notice", async ({ page }) => {
   await expect(page.getByRole("link", { name: "li522903183@gmail.com" })).toBeVisible()
 })
 
+test("closed wallet hides stale prices and payment consent while retaining records", async ({ page }) => {
+  await mockSignedInApi(page)
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    ...paymentConfig, recharge_enabled: false,
+  } }))
+  const payments: string[] = []
+  page.on("request", request => {
+    if (request.url().includes("/paypal/orders") || request.url().includes("/web-sdk/v6")) payments.push(request.url())
+  })
+  await page.goto("/#wallet")
+  await expect(page.locator(".wallet-card > strong")).toHaveText("500 ✦")
+  await expect(page.locator(".recharge-product, #paypalCheckout")).toHaveCount(0)
+  await expect(page.getByText("By paying, you accept", { exact: false })).toHaveCount(0)
+  await expect(page.getByText("Review the terms, privacy notice", { exact: false })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Recharge orders" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Recharge & refunds" })).toBeVisible()
+  expect(payments).toEqual([])
+})
+
 test("generation acceptance only shows dance 5 seconds, without payment or automatic submission", async ({ page }) => {
   await mockGenerationAcceptance(page)
   const mutations: string[] = []
