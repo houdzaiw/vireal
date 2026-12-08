@@ -32,10 +32,13 @@ def test_schema_gate_reads_local_postgres_without_changing_revision(monkeypatch)
 @pytest.mark.usefixtures("db")
 def test_hosted_role_boundary_and_public_revision_resist_search_path(monkeypatch):
     role = f"vireal_runtime_{uuid.uuid4().hex[:12]}"
+    role_password = uuid.uuid4().hex
     with engine.begin() as connection:
         database = connection.exec_driver_sql("SELECT current_database()").scalar_one()
         quoted_database = connection.dialect.identifier_preparer.quote(database)
-        connection.exec_driver_sql(f'CREATE ROLE "{role}" LOGIN')
+        connection.exec_driver_sql(
+            f"CREATE ROLE \"{role}\" LOGIN PASSWORD '{role_password}'"
+        )
         connection.exec_driver_sql(
             f'GRANT CONNECT ON DATABASE {quoted_database} TO "{role}"'
         )
@@ -43,7 +46,9 @@ def test_hosted_role_boundary_and_public_revision_resist_search_path(monkeypatch
         connection.exec_driver_sql(
             f'GRANT SELECT ON public.alembic_version TO "{role}"'
         )
-    role_url = make_url(str(settings.DATABASE_URL)).set(username=role, password=None)
+    role_url = make_url(str(settings.DATABASE_URL)).set(
+        username=role, password=role_password
+    )
     role_engine = create_engine(role_url, pool_size=1, max_overflow=0)
     try:
         monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
