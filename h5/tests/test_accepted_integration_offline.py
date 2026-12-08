@@ -541,6 +541,7 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 # Hosted API/worker startup checks the reviewed schema without
                 # migrating; CI migrations stay explicit on isolated databases.
                 "backend/README.md",
+                "backend/pyproject.toml",
                 "backend/app/schema_readiness.py",
                 "backend/scripts/prestart.sh",
                 "backend/tests/core/test_schema_readiness.py",
