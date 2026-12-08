@@ -2,11 +2,10 @@
 
 import ast
 import json
-from pathlib import Path
 import re
 import subprocess
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "b017fccf2373b40508aec9bcafa4cac5adfd5830"
@@ -125,8 +124,15 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                     isinstance(node.target, ast.Name)
                     and node.target.id == "APP_LAUNCH_EFFECT_SLUGS"
                 ):
-                    checker.assertEqual(ast.literal_eval(node.value), ["dance-1"])
+                    checker.assertEqual(ast.literal_eval(node.value), [])
                     node.value = ast.parse('["dance-1", "romance-1"]', mode="eval").body
+                    return node
+                if (
+                    isinstance(node.target, ast.Name)
+                    and node.target.id == "APP_VIDEO_SUBMISSIONS_ENABLED"
+                ):
+                    checker.assertIs(ast.literal_eval(node.value), False)
+                    node.value = ast.Constant(value=True)
                     return node
                 if isinstance(node.target, ast.Name) and node.target.id in pool_fields:
                     checker.assertEqual(
@@ -158,6 +164,16 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
 
             def visit_If(self, node):
                 test = ast.unparse(node.test)
+                if (
+                    "Hosted generation requires an explicit nonempty launch catalogue"
+                    in ast.unparse(node)
+                ):
+                    checker.assertIn("self.APP_VIDEO_SUBMISSIONS_ENABLED", test)
+                    checker.assertIn("self.APP_GENERATION_ACCEPTANCE_ENABLED", test)
+                    return ast.parse(
+                        'if self.ENVIRONMENT == "production" and not self.APP_LAUNCH_EFFECT_SLUGS:\n'
+                        '    raise ValueError("Production must explicitly select a nonempty launch catalogue")'
+                    ).body[0]
                 if test in {
                     "self.APP_PILOT_ENABLED and (not self.pilot_configuration_safe())",
                     "self.APP_PILOT_ENABLED and not self.pilot_configuration_safe()",

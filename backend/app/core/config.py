@@ -141,7 +141,7 @@ class Settings(BaseSettings):
     APP_GENERATION_ACCEPTANCE_USER_ID: uuid.UUID | None = None
     APP_GENERATION_ACCEPTANCE_EXPIRES_AT: AwareDatetime | None = None
     # A new deployment exposes no effects until a reviewed launch list is set.
-    APP_LAUNCH_EFFECT_SLUGS: list[str] = Field(default_factory=list)
+    APP_LAUNCH_EFFECT_SLUGS: list[str] = []
     # Emergency pause affects new submissions, not provider queries/callbacks.
     APP_VIDEO_SUBMISSIONS_ENABLED: bool = False
     APP_COMMERCE_TERMS_APPROVED: bool = False

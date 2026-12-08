@@ -244,7 +244,9 @@ def test_complete_acceptance_configuration_keeps_public_registration_closed():
 
 
 @pytest.mark.parametrize("environment", ["staging", "production"])
-def test_hosted_generation_defaults_to_closed_catalogue(environment):
+def test_hosted_generation_defaults_to_closed_catalogue(environment, monkeypatch):
+    monkeypatch.delenv("APP_VIDEO_SUBMISSIONS_ENABLED", raising=False)
+    monkeypatch.delenv("APP_LAUNCH_EFFECT_SLUGS", raising=False)
     configured = _settings(ENVIRONMENT=environment)
     assert not configured.APP_VIDEO_SUBMISSIONS_ENABLED
     assert configured.APP_LAUNCH_EFFECT_SLUGS == []

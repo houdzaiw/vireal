@@ -45,6 +45,11 @@ jobs:
         run: uv run bash scripts/prestart.sh
         working-directory: backend
       - name: Run tests
+        # Legacy API fixtures exercise the internal dance path explicitly;
+        # .env.example remains closed for any newly copied environment.
+        env:
+          APP_VIDEO_SUBMISSIONS_ENABLED: "True"
+          APP_LAUNCH_EFFECT_SLUGS: '["dance-1"]'
         run: uv run bash scripts/tests-start.sh "Coverage for ${{ github.sha }}"
         working-directory: backend
       - run: docker compose down -v --remove-orphans
