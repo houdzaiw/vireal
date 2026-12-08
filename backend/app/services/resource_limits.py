@@ -40,7 +40,9 @@ METRICS = frozenset(
 
 
 def enabled() -> bool:
-    return settings.ENVIRONMENT == "production" or settings.APP_RESOURCE_GUARD_ENABLED
+    # Staging is a public origin too. It must not issue unmetered direct media
+    # links or admit provider calls outside a reviewed finite allocation.
+    return settings.ENVIRONMENT != "local" or settings.APP_RESOURCE_GUARD_ENABLED
 
 
 def unavailable() -> HTTPException:

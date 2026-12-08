@@ -24,7 +24,11 @@ from app.models_resources import (
 )
 from app.services import resource_limits as limits
 from app.services.media_grants import issue_read_url
-from app.services.storage import ImageStorageError, R2ImageStorage
+from app.services.storage import (
+    ImageStorageError,
+    R2ImageStorage,
+    create_provider_read_url,
+)
 
 SCOPE = "synthetic-resource-allocation"
 PNG = b"\x89PNG\r\n\x1a\nexample"
@@ -254,6 +258,23 @@ def storage(client):
     return R2ImageStorage(
         client=client, bucket_name="synthetic", object_prefix="vireal"
     )
+
+
+def test_staging_requires_guard_without_opt_in_or_allocation(monkeypatch):
+    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
+    monkeypatch.setattr(settings, "APP_RESOURCE_GUARD_ENABLED", False)
+    monkeypatch.setattr(settings, "APP_RESOURCE_SCOPE", None)
+    monkeypatch.setattr(settings, "APP_MEDIA_READ_BASE_URL", "https://api.example.com")
+    client = FakeR2()
+
+    assert limits.enabled()
+    with pytest.raises(ValueError, match="managed metered"):
+        create_provider_read_url("https://example.com/unmetered-image.png")
+    with pytest.raises(ImageStorageError) as exc:
+        storage(client).create_object_read_url(
+            "vireal/catalog/video/synthetic.mp4", expires_in=60
+        )
+    assert exc.value.status_code == 503
 
 
 def test_write_failure_is_charged_and_no_io_after_exhaustion(policy):
