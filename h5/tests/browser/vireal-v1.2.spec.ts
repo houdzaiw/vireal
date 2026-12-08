@@ -258,6 +258,16 @@ test("refund help follows the live recharge gate instead of advertising old pric
   await expect(page.getByText("$5.99", { exact: false })).toHaveCount(0)
 })
 
+test("signed-in account opens the full privacy notice", async ({ page }) => {
+  await mockSignedInApi(page)
+  await page.goto("/#account")
+  await page.getByRole("button", { name: /隐私与数据/ }).click()
+  await expect(page).toHaveURL(/#privacy$/)
+  await expect(page.getByRole("heading", { name: "Privacy & data" })).toBeVisible()
+  await expect(page.getByText("Clerk handles identity verification.", { exact: false })).toBeVisible()
+  await expect(page.getByRole("link", { name: "li522903183@gmail.com" })).toBeVisible()
+})
+
 test("generation acceptance only shows dance 5 seconds, without payment or automatic submission", async ({ page }) => {
   await mockGenerationAcceptance(page)
   const mutations: string[] = []
