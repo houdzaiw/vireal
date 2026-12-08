@@ -140,10 +140,10 @@ class Settings(BaseSettings):
     APP_GENERATION_ACCEPTANCE_SUBJECT: str | None = None
     APP_GENERATION_ACCEPTANCE_USER_ID: uuid.UUID | None = None
     APP_GENERATION_ACCEPTANCE_EXPIRES_AT: AwareDatetime | None = None
-    # Only these catalogue slugs can be browsed/submitted in production.
-    APP_LAUNCH_EFFECT_SLUGS: list[str] = ["dance-1"]
+    # A new deployment exposes no effects until a reviewed launch list is set.
+    APP_LAUNCH_EFFECT_SLUGS: list[str] = Field(default_factory=list)
     # Emergency pause affects new submissions, not provider queries/callbacks.
-    APP_VIDEO_SUBMISSIONS_ENABLED: bool = True
+    APP_VIDEO_SUBMISSIONS_ENABLED: bool = False
     APP_COMMERCE_TERMS_APPROVED: bool = False
     APP_REGION_ENFORCEMENT_ENABLED: bool = False
     APP_EDGE_SIGNING_SECRET: str | None = None
@@ -434,9 +434,16 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Acceptance subjects must be nonempty exact Clerk identities"
             )
-        if self.ENVIRONMENT == "production" and not self.APP_LAUNCH_EFFECT_SLUGS:
+        if (
+            self.ENVIRONMENT != "local"
+            and (
+                self.APP_VIDEO_SUBMISSIONS_ENABLED
+                or self.APP_GENERATION_ACCEPTANCE_ENABLED
+            )
+            and not self.APP_LAUNCH_EFFECT_SLUGS
+        ):
             raise ValueError(
-                "Production must explicitly select a nonempty launch catalogue"
+                "Hosted generation requires an explicit nonempty launch catalogue"
             )
         if self.APP_GLOBAL_DAILY_REAL_SUBMISSIONS < 1:
             raise ValueError("APP_GLOBAL_DAILY_REAL_SUBMISSIONS must be positive")

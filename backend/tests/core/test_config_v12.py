@@ -227,6 +227,8 @@ def _commerce_settings(**overrides: Any) -> Settings:
         "APP_EDGE_SIGNING_SECRET": "unit-edge-secret-with-at-least-32-characters",
         "LOCAL_DEMO_ENABLED": False,
         "APP_LEGACY_VIDEO_TASKS_ENABLED": False,
+        "APP_LAUNCH_EFFECT_SLUGS": ["dance-1"],
+        "APP_VIDEO_SUBMISSIONS_ENABLED": True,
     }
     values.update(overrides)
     return _settings(**values)

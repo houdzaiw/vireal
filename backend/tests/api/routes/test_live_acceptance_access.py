@@ -220,7 +220,11 @@ def test_acceptance_blocks_new_actions_but_not_existing_capture_or_history(
             "APP_LIVE_ACCEPTANCE_SUBJECTS": ["user_test"],
         },
         {"APP_LIVE_ACCEPTANCE_SUBJECTS": [" "]},
-        {"ENVIRONMENT": "production", "APP_LAUNCH_EFFECT_SLUGS": []},
+        {
+            "ENVIRONMENT": "production",
+            "APP_VIDEO_SUBMISSIONS_ENABLED": True,
+            "APP_LAUNCH_EFFECT_SLUGS": [],
+        },
     ],
 )
 def test_invalid_acceptance_configuration_fails_closed(values):
@@ -237,6 +241,15 @@ def test_complete_acceptance_configuration_keeps_public_registration_closed():
     assert configured.APP_LIVE_ACCEPTANCE_ENABLED
     assert not configured.APP_PUBLIC_REGISTRATION_ENABLED
     assert configured.APP_LAUNCH_EFFECT_SLUGS == ["dance-1"]
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_hosted_generation_defaults_to_closed_catalogue(environment):
+    configured = _settings(ENVIRONMENT=environment)
+    assert not configured.APP_VIDEO_SUBMISSIONS_ENABLED
+    assert configured.APP_LAUNCH_EFFECT_SLUGS == []
+    with pytest.raises(ValidationError, match="explicit nonempty launch catalogue"):
+        _settings(ENVIRONMENT=environment, APP_VIDEO_SUBMISSIONS_ENABLED=True)
 
 
 def test_retired_intimacy_effects_ignore_stale_launch_allowlist(monkeypatch):
