@@ -639,6 +639,10 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "docs/creative-content-review-sop.md",
                 "scripts/verify-creative-staging.py",
                 "scripts/test_verify_creative_staging.py",
+                # Creative launch checks preserve the legacy contract mode and
+                # require an exact reviewed catalog and four public switches.
+                "scripts/verify-production.sh",
+                "scripts/verify-release-contract.py",
                 "h5/src/vireal-production.css",
                 "h5/src/vireal-v1.2.html",
                 "h5/scripts/build-vireal-pages.sh",
