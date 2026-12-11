@@ -10,8 +10,8 @@ expected_commit="${EXPECTED_RELEASE_COMMIT:-}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 python_bin="${PYTHON_BIN:-python3}"
 
-if [[ "$release_mode" != "closed" && "$release_mode" != "public" ]]; then
-  echo "RELEASE_CHECK_MODE must be closed or public" >&2
+if [[ "$release_mode" != "closed" && "$release_mode" != "public" && "$release_mode" != "creative-closed" && "$release_mode" != "creative-public" ]]; then
+  echo "RELEASE_CHECK_MODE must be closed, public, creative-closed or creative-public" >&2
   exit 1
 fi
 if [[ ! "$expected_commit" =~ ^[0-9a-f]{40}$ ]]; then

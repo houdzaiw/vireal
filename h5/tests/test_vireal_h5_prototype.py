@@ -44,6 +44,27 @@ def launch_catalog():
     }
 
 
+def creative_catalog():
+    return {
+        "categories": [
+            {
+                "slug": "character",
+                "effects": [
+                    {
+                        "slug": "character-wave-1",
+                        "title_zh": "小宇航员挥手",
+                        "title_en": "Astronaut wave",
+                        "input_image_count": 1,
+                        "poster_url": "/api/v1/app/media-assets/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                        "preview_video_url": "/api/v1/app/media-assets/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                        "variants": [{"duration_seconds": 5, "coin_cost": 28}],
+                    }
+                ],
+            }
+        ]
+    }
+
+
 def launch_commerce():
     return {
         "environment": "live",
@@ -78,6 +99,8 @@ class ProductionEdgeCheckTests(unittest.TestCase):
         commerce=None,
         paypal_status="422 ",
         protected_status=401,
+        release_mode="closed",
+        expected_slugs="",
     ):
         # Export a shell curl stub so no real service or credential is used.
         curl_stub = r"""
@@ -118,7 +141,8 @@ bash "$1"
                 "R2_PRIVATE_OBJECT_URL": "https://r2.example.com/private.mp4",
                 "TEST_DOCS_STATUS": str(docs_status),
                 "TEST_PRIVATE_STATUS": str(private_status),
-                "RELEASE_CHECK_MODE": "closed",
+                "RELEASE_CHECK_MODE": release_mode,
+                "EXPECTED_LAUNCH_EFFECT_SLUGS": expected_slugs,
                 "EXPECTED_RELEASE_COMMIT": REVIEWED_COMMIT,
                 "PYTHON_BIN": sys.executable,
                 "TEST_H5_HTML": '<meta name="vireal-api-base-url" content="https://api.example.com"><meta name="vireal-backend-mode" content="1"><meta name="vireal-release" content="v1.2-production"><meta name="clerk-publishable-key" content="pk_live_test">'
@@ -196,12 +220,43 @@ bash "$1"
         )
         self.assertNotIn("/app/auth/device-login", VERIFY_SCRIPT.read_text())
 
+    def test_creative_release_modes_follow_new_catalog_and_all_four_switches(self):
+        closed = launch_commerce()
+        closed.update(uploads_enabled=False, generation_enabled=False)
+        result = self.run_edge_check(
+            docs_status=403,
+            catalog={"categories": []},
+            commerce=closed,
+            release_mode="creative-closed",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        opened = {
+            **closed,
+            "registration_enabled": True,
+            "recharge_enabled": True,
+            "uploads_enabled": True,
+            "generation_enabled": True,
+            "client_id": "public-client-id",
+        }
+        result = self.run_edge_check(
+            docs_status=403,
+            catalog=creative_catalog(),
+            commerce=opened,
+            release_mode="creative-public",
+            expected_slugs="character-wave-1",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
 
 class ReleaseContractTests(unittest.TestCase):
-    def check(self, contract, data, mode="closed"):
+    def check(self, contract, data, mode="closed", expected_slugs=None):
         return subprocess.run(
             [sys.executable, str(CONTRACT_SCRIPT), contract, mode],
             input=json.dumps(data),
+            env={
+                **os.environ,
+                "EXPECTED_LAUNCH_EFFECT_SLUGS": expected_slugs or "",
+            },
             capture_output=True,
             text=True,
             timeout=5,
@@ -249,6 +304,93 @@ class ReleaseContractTests(unittest.TestCase):
                 data["categories"][0]["effects"][0][field] = value
                 self.assertNotEqual(self.check("catalog", data, "public").returncode, 0)
                 self.assertEqual(self.check("catalog", data).returncode, 0)
+
+    def test_creative_closed_catalog_must_be_empty(self):
+        self.assertEqual(
+            self.check("catalog", {"categories": []}, "creative-closed").returncode,
+            0,
+        )
+        self.assertNotEqual(
+            self.check("catalog", launch_catalog(), "creative-closed").returncode,
+            0,
+        )
+
+    def test_creative_public_catalog_requires_reviewed_effect_and_media(self):
+        data = creative_catalog()
+        self.assertEqual(
+            self.check(
+                "catalog", data, "creative-public", "character-wave-1"
+            ).returncode,
+            0,
+        )
+        self.assertNotEqual(
+            self.check("catalog", data, "creative-public").returncode, 0
+        )
+        for change in ("old", "category", "duration", "preview", "price", "private"):
+            invalid = copy.deepcopy(data)
+            effect = invalid["categories"][0]["effects"][0]
+            if change == "old":
+                effect["slug"] = "romance-1"
+            elif change == "category":
+                invalid["categories"][0]["slug"] = "legacy"
+            elif change == "duration":
+                effect["variants"][0]["duration_seconds"] = 10
+            elif change == "preview":
+                effect["preview_video_url"] = "https://example.com/preview.mp4"
+            elif change == "price":
+                effect["variants"][0]["coin_cost"] = 0
+            elif change == "private":
+                effect["prompt"] = "private-canary-token"
+            with self.subTest(change=change):
+                result = self.check(
+                    "catalog", invalid, "creative-public", "character-wave-1"
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("private-canary-token", result.stdout + result.stderr)
+
+    def test_creative_commerce_checks_all_four_switches(self):
+        closed = launch_commerce()
+        closed.update(uploads_enabled=False, generation_enabled=False)
+        self.assertEqual(
+            self.check("commerce", closed, "creative-closed").returncode, 0
+        )
+        for switch in (
+            "registration_enabled",
+            "recharge_enabled",
+            "uploads_enabled",
+            "generation_enabled",
+        ):
+            with self.subTest(switch=switch):
+                invalid = {**closed, switch: True}
+                self.assertNotEqual(
+                    self.check("commerce", invalid, "creative-closed").returncode,
+                    0,
+                )
+        opened = {
+            **closed,
+            "country": "US",
+            "region_allowed": True,
+            "client_id": "public-client-id",
+            "registration_enabled": True,
+            "recharge_enabled": True,
+            "uploads_enabled": True,
+            "generation_enabled": True,
+        }
+        self.assertEqual(
+            self.check("commerce", opened, "creative-public").returncode, 0
+        )
+        for switch in (
+            "registration_enabled",
+            "recharge_enabled",
+            "uploads_enabled",
+            "generation_enabled",
+        ):
+            with self.subTest(switch=switch):
+                invalid = {**opened, switch: False}
+                self.assertNotEqual(
+                    self.check("commerce", invalid, "creative-public").returncode,
+                    0,
+                )
 
     def test_prices_capacity_and_observed_closed_flags_are_verified(self):
         self.assertEqual(self.check("commerce", launch_commerce()).returncode, 0)
