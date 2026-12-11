@@ -500,6 +500,7 @@ class R2ImageStorage:
         content_type = response.get("ContentType", "application/octet-stream")
         if content_type not in {
             "video/mp4",
+            "video/webm",
             "image/jpeg",
             "image/png",
             "image/gif",

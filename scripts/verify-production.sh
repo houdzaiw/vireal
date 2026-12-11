@@ -100,7 +100,7 @@ if [[ "$release_mode" == "creative-public" ]]; then
       --max-filesize 1024 --output /dev/null \
       --write-out '%{http_code} %{content_type}' "$api_url$media_path")"
     case "$media_kind $media_result" in
-      'image 206 image/png'|'image 206 image/jpeg'|'image 206 image/webp'|'video 206 video/mp4') ;;
+      'image 206 image/png'|'image 206 image/jpeg'|'image 206 image/gif'|'image 206 image/webp'|'video 206 video/mp4'|'video 206 video/webm') ;;
       *)
         echo "Creative cover or preview is not readable with the expected media type" >&2
         exit 1

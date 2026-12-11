@@ -69,7 +69,8 @@ retrieval, privileges, platform security and restore time remain separate gates.
 5. Re-read effective deployment, bills/quotas and evidence before final opening.
 
 The `creative-public` production verifier now follows each catalog cover and
-preview with a 1 KiB HTTPS range read and checks the final status and media type.
+preview with a 1 KiB HTTPS range read and checks the final status and a supported
+image or video media type.
 These reads issue managed grants and consume the configured resource allowance;
 reserve verifier reads in the allocation. A valid catalog URL alone does not prove
 the object can be served. This still does not validate the complete video content.

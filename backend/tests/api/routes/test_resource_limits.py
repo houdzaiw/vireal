@@ -223,6 +223,7 @@ class FakeR2:
         self.puts = 0
         self.gets = 0
         self.fail = False
+        self.content_type = "video/mp4"
 
     def put_object(self, **kwargs):
         self.puts += 1
@@ -246,7 +247,7 @@ class FakeR2:
         return {
             "Body": io.BytesIO(content),
             "ContentLength": len(content),
-            "ContentType": "video/mp4",
+            "ContentType": self.content_type,
             **headers,
         }
 
@@ -339,6 +340,14 @@ def test_reused_signed_url_each_get_is_metered_and_range_supported(media, client
     assert c.gets == 2 and used()["reads"] == 2
     assert client.head(url).status_code == 405
     assert c.gets == 2
+
+
+def test_metered_webm_preview_keeps_its_playable_content_type(media, client):
+    _, r2, url = media
+    r2.content_type = "video/webm"
+    response = client.get(url, headers={"Range": "bytes=0-2"})
+    assert response.status_code == 206
+    assert response.headers["content-type"].startswith("video/webm")
 
 
 @pytest.mark.parametrize(

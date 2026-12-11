@@ -255,6 +255,16 @@ bash "$1"
             expected_slugs="character-wave-1",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+        alternate_media = self.run_edge_check(
+            docs_status=403,
+            catalog=creative_catalog(),
+            commerce=opened,
+            release_mode="creative-public",
+            expected_slugs="character-wave-1",
+            image_media="206 image/gif",
+            video_media="206 video/webm",
+        )
+        self.assertEqual(alternate_media.returncode, 0, alternate_media.stderr)
         for broken_image, broken_video in [
             ("404 text/plain", "206 video/mp4"),
             ("206 image/png", "403 text/plain"),
