@@ -27,6 +27,7 @@ from app.services.media_grants import issue_read_url
 from app.services.storage import (
     ImageStorageError,
     R2ImageStorage,
+    _metered_range_request,
     create_provider_read_url,
 )
 
@@ -338,6 +339,7 @@ def test_reused_signed_url_each_get_is_metered_and_range_supported(media, client
     assert response.status_code == 206 and response.content == b"123"
     assert response.headers["content-range"] == "bytes 0-2/8"
     assert c.gets == 2 and used()["reads"] == 2
+    assert used()["read_bytes"] == settings.MAX_GENERATED_VIDEO_BYTES + 3
     assert client.head(url).status_code == 405
     assert c.gets == 2
 
@@ -348,6 +350,49 @@ def test_metered_webm_preview_keeps_its_playable_content_type(media, client):
     response = client.get(url, headers={"Range": "bytes=0-2"})
     assert response.status_code == 206
     assert response.headers["content-type"].startswith("video/webm")
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        (None, 250),
+        ("bytes=0-2", 3),
+        ("bytes=3-", 247),
+        ("bytes=0-999", 250),
+        ("bytes=-3", 3),
+        ("bytes=-999", 250),
+    ],
+)
+def test_media_range_reserves_only_a_safe_upper_bound(header, expected):
+    assert _metered_range_request(header, 250)[3] == expected
+
+
+@pytest.mark.parametrize(
+    "header", ["bytes=250-", "bytes=3-2", "bytes=-0", "bytes=0-1,4-5"]
+)
+def test_media_range_rejects_invalid_or_outside_maximum(header):
+    with pytest.raises(ImageStorageError) as exc:
+        _metered_range_request(header, 250)
+    assert exc.value.status_code == 416
+
+
+def test_incorrect_r2_range_cannot_exceed_reserved_bytes(media, client, monkeypatch):
+    _, r2, url = media
+
+    def wrong_range(**kwargs):
+        assert kwargs["Range"] == "bytes=0-2"
+        r2.gets += 1
+        return {
+            "Body": io.BytesIO(b"12345"),
+            "ContentLength": 5,
+            "ContentRange": "bytes 0-4/8",
+            "ContentType": "video/mp4",
+        }
+
+    monkeypatch.setattr(r2, "get_object", wrong_range)
+    response = client.get(url, headers={"Range": "bytes=0-2"})
+    assert response.status_code == 502
+    assert r2.gets == 1 and used()["read_bytes"] == 3
 
 
 @pytest.mark.parametrize(

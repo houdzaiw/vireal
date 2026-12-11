@@ -1,4 +1,5 @@
 import logging
+import re
 import shutil
 import uuid
 from collections.abc import Callable, Iterator
@@ -24,6 +25,35 @@ IMAGE_SIGNATURES: tuple[tuple[bytes, str, str], ...] = (
     (b"GIF87a", "image/gif", ".gif"),
     (b"GIF89a", "image/gif", ".gif"),
 )
+
+
+def _metered_range_request(
+    header: str | None, limit: int
+) -> tuple[int | None, int | None, int | None, int]:
+    """Return requested start/end/suffix and a pre-I/O byte upper bound."""
+    if header is None:
+        return None, None, None, limit
+    if len(header) > 80:
+        raise ImageStorageError("Invalid media range", 416)
+    offset = re.fullmatch(r"bytes=([0-9]+)-([0-9]*)", header)
+    if offset is not None:
+        start = int(offset[1])
+        end = int(offset[2]) if offset[2] else None
+        if start >= limit or (end is not None and end < start):
+            raise ImageStorageError("Invalid media range", 416)
+        return (
+            start,
+            end,
+            None,
+            min(end if end is not None else limit - 1, limit - 1) - start + 1,
+        )
+    suffix_match = re.fullmatch(r"bytes=-([0-9]+)", header)
+    if suffix_match is not None:
+        suffix = int(suffix_match[1])
+        if suffix == 0:
+            raise ImageStorageError("Invalid media range", 416)
+        return None, None, suffix, min(suffix, limit)
+    raise ImageStorageError("Invalid media range", 416)
 
 
 @dataclass(frozen=True)
@@ -450,17 +480,11 @@ class R2ImageStorage:
     def open_metered_object(
         self, object_key: str, range_header: str | None = None
     ) -> tuple[VideoStream, str, str | None]:
-        import re
-
         self._validate_object_key(object_key)
-        if range_header is not None and (
-            len(range_header) > 80
-            or re.fullmatch(r"bytes=(?:[0-9]+-[0-9]*|-[0-9]+)", range_header) is None
-        ):
-            raise ImageStorageError("Invalid media range", 416)
-        self._meter(
-            "media-get", {"reads": 1, "read_bytes": settings.MAX_GENERATED_VIDEO_BYTES}
+        requested_start, requested_end, requested_suffix, read_budget = (
+            _metered_range_request(range_header, settings.MAX_GENERATED_VIDEO_BYTES)
         )
+        self._meter("media-get", {"reads": 1, "read_bytes": read_budget})
         params: dict[str, Any] = {"Bucket": self.bucket_name, "Key": object_key}
         if range_header is not None:
             params["Range"] = range_header
@@ -490,6 +514,15 @@ class R2ImageStorage:
                 if not (
                     0 <= start <= end < total <= settings.MAX_GENERATED_VIDEO_BYTES
                     and end - start + 1 == size
+                    and size <= read_budget
+                ):
+                    raise ValueError("range")
+                if requested_suffix is not None:
+                    if start != max(0, total - requested_suffix) or end != total - 1:
+                        raise ValueError("range")
+                elif start != requested_start or end != min(
+                    requested_end if requested_end is not None else total - 1,
+                    total - 1,
                 ):
                     raise ValueError("range")
             elif content_range is not None:

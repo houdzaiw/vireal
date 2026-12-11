@@ -32,6 +32,10 @@ an unpredictable grant ID, purpose/audience and expiry; the object identity and
 delivery class stay in the database. Each read rechecks availability and allowance.
 Single Range reads are counted; malformed or multiple ranges are rejected. HEAD
 does not issue an R2 request. Link parameters cannot upgrade user allowances.
+For a valid Range request, the byte reservation uses the maximum that request
+can return within the configured object limit; a full read still reserves the
+whole object maximum. The upstream content range must match the request and
+fit the reservation before any bytes are streamed.
 
 Protected generation requires managed input, avoiding an arbitrary absolute URL
 bypass. The new entry point cannot revoke existing direct signed URLs: prove their
