@@ -634,7 +634,31 @@ def run_worker(*, stop: threading.Event | None = None) -> None:
     if stop.is_set():
         return
     if settings.ENVIRONMENT != "local":
-        require_schema_ready()
+        startup_retry_seconds = DATABASE_RETRY_INITIAL_SECONDS
+        while not stop.is_set():
+            try:
+                require_schema_ready()
+                break
+            except (
+                DisconnectionError,
+                InterfaceError,
+                OperationalError,
+                DatabaseTimeoutError,
+            ) as exc:
+                if not _retryable_database_error(exc):
+                    raise
+                # Do not start reconciliation or task polling until the hosted
+                # schema and role boundary have actually been verified.
+                logger.warning(
+                    "Worker startup database unavailable; waiting before retry",
+                    extra={"retry_seconds": startup_retry_seconds},
+                )
+                stop.wait(startup_retry_seconds)
+                startup_retry_seconds = min(
+                    startup_retry_seconds * 2, DATABASE_RETRY_MAX_SECONDS
+                )
+        if stop.is_set():
+            return
     logger.info("Video task worker started")
     # Scheduling is independent of slow R2/FFmpeg work, not merely a future
     # dispatched after that work has finished. No new service/process is needed.

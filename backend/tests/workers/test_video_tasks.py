@@ -675,6 +675,46 @@ class IsolatedWorkerLoop:
         worker_module.run_worker(stop=self.stop)
 
 
+def test_worker_waits_for_transient_hosted_startup_database_failure(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    loop = IsolatedWorkerLoop(monkeypatch, stop_after_waits=3)
+    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
+    checks = 0
+
+    def schema_check() -> None:
+        nonlocal checks
+        checks += 1
+        if checks < 3:
+            assert not loop.started_threads
+            raise _database_error("53000")
+
+    monkeypatch.setattr(worker_module, "require_schema_ready", schema_check)
+    loop.run()
+
+    assert checks == 3
+    assert loop.waits == [1.0, 2.0, settings.VIDEO_WORKER_POLL_SECONDS]
+    assert len(loop.started_threads) == 3
+    assert len(loop.progress) == 1
+    assert "SYNTHETIC-PRIVATE" not in caplog.text
+
+
+def test_worker_stops_during_hosted_startup_database_backoff(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    loop = IsolatedWorkerLoop(monkeypatch)
+    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
+    monkeypatch.setattr(
+        worker_module,
+        "require_schema_ready",
+        lambda: (_ for _ in ()).throw(_database_error()),
+    )
+    loop.run()
+
+    assert loop.waits == [1.0]
+    assert not loop.started_threads and not loop.progress
+
+
 @pytest.mark.parametrize(
     "error",
     [
