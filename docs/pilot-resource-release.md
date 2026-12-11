@@ -68,6 +68,12 @@ retrieval, privileges, platform security and restore time remain separate gates.
    release require their explicit owner handoffs.
 5. Re-read effective deployment, bills/quotas and evidence before final opening.
 
+The `creative-public` production verifier now follows each catalog cover and
+preview with a 1 KiB HTTPS range read and checks the final status and media type.
+These reads issue managed grants and consume the configured resource allowance;
+reserve verifier reads in the allocation. A valid catalog URL alone does not prove
+the object can be served. This still does not validate the complete video content.
+
 Retain new tables, reservations and balances on rollback. An old binary that
 ignores new limits or uses broad credentials is not an accepted business rollback.
 Free-tier or low idle usage does not establish sustained load or complete closing

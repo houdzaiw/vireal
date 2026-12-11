@@ -101,6 +101,8 @@ class ProductionEdgeCheckTests(unittest.TestCase):
         protected_status=401,
         release_mode="closed",
         expected_slugs="",
+        image_media="206 image/png",
+        video_media="206 video/mp4",
     ):
         # Export a shell curl stub so no real service or credential is used.
         curl_stub = r"""
@@ -114,6 +116,10 @@ curl() {
       printf '%s' 'true' ;;
     https://api.example.com/api/v1/app/effect-catalog)
       printf '%s' "$TEST_CATALOG" ;;
+    https://api.example.com/api/v1/app/media-assets/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa)
+      printf '%s' "$TEST_IMAGE_MEDIA" ;;
+    https://api.example.com/api/v1/app/media-assets/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb)
+      printf '%s' "$TEST_VIDEO_MEDIA" ;;
     https://api.example.com/api/v1/app/paypal/config)
       printf '%s' "$TEST_COMMERCE" ;;
     https://api.example.com/api/v1/app/wallet|https://api.example.com/api/v1/app/video-tasks/00000000-0000-0000-0000-000000000000/download)
@@ -153,6 +159,8 @@ bash "$1"
                 "TEST_CATALOG": json.dumps(
                     catalog if catalog is not None else launch_catalog()
                 ),
+                "TEST_IMAGE_MEDIA": image_media,
+                "TEST_VIDEO_MEDIA": video_media,
                 "TEST_COMMERCE": json.dumps(
                     commerce if commerce is not None else launch_commerce()
                 ),
@@ -230,6 +238,7 @@ bash "$1"
             release_mode="creative-closed",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
         opened = {
             **closed,
             "registration_enabled": True,
@@ -246,6 +255,22 @@ bash "$1"
             expected_slugs="character-wave-1",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+        for broken_image, broken_video in [
+            ("404 text/plain", "206 video/mp4"),
+            ("206 image/png", "403 text/plain"),
+            ("206 image/png", "206 text/html"),
+        ]:
+            with self.subTest(image=broken_image, video=broken_video):
+                failed = self.run_edge_check(
+                    docs_status=403,
+                    catalog=creative_catalog(),
+                    commerce=opened,
+                    release_mode="creative-public",
+                    expected_slugs="character-wave-1",
+                    image_media=broken_image,
+                    video_media=broken_video,
+                )
+                self.assertNotEqual(failed.returncode, 0)
 
 
 class ReleaseContractTests(unittest.TestCase):

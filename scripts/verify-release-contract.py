@@ -1,7 +1,8 @@
-"""Validate public release responses without credentials or external writes.
+"""Validate public release response data without credentials.
 
 This checks observable contracts, not merchant approval, media rights, deployment
 configuration or genuine payment/generation acceptance. Never print response data.
+The production shell verifier separately makes bounded creative media reads.
 """
 
 import argparse
@@ -225,8 +226,18 @@ def main() -> int:
     parser.add_argument(
         "mode", choices=("closed", "public", "creative-closed", "creative-public")
     )
+    parser.add_argument(
+        "--media-paths",
+        action="store_true",
+        help="emit validated creative poster and preview paths for bounded media probes",
+    )
     args = parser.parse_args()
     try:
+        require(
+            not args.media_paths
+            or (args.contract == "catalog" and args.mode == "creative-public"),
+            "Media paths require the public creative catalog",
+        )
         raw = sys.stdin.read(2 * 1024 * 1024 + 1)
         require(len(raw) <= 2 * 1024 * 1024, "Release response is too large")
         data = json.loads(raw)
@@ -238,6 +249,12 @@ def main() -> int:
             else validate_commerce
         )
         validator(data, args.mode)
+        if args.media_paths:
+            for category in data["categories"]:
+                for effect in category["effects"]:
+                    print("image\t" + effect["poster_url"])
+                    print("video\t" + effect["preview_video_url"])
+            return 0
     except ContractError as exc:
         print(f"Release {args.contract} contract failed: {exc}", file=sys.stderr)
         return 1

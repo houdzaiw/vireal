@@ -90,8 +90,26 @@ if [[ "$health_body" != "true" ]]; then
 fi
 
 echo "Checking the public v1.2 effect catalog"
-fetch --fail --silent --show-error "$api_url/api/v1/app/effect-catalog" \
-  | "$python_bin" "$script_dir/verify-release-contract.py" catalog "$release_mode"
+catalog_body="$(fetch --fail --silent --show-error "$api_url/api/v1/app/effect-catalog")"
+if [[ "$release_mode" == "creative-public" ]]; then
+  media_paths="$(printf '%s' "$catalog_body" | "$python_bin" "$script_dir/verify-release-contract.py" catalog "$release_mode" --media-paths)"
+  echo "Checking bounded reads of each creative cover and preview"
+  while IFS=$'\t' read -r media_kind media_path; do
+    media_result="$(fetch --fail --silent --show-error --location \
+      --max-redirs 1 --proto-redir '=https' --range 0-1023 \
+      --max-filesize 1024 --output /dev/null \
+      --write-out '%{http_code} %{content_type}' "$api_url$media_path")"
+    case "$media_kind $media_result" in
+      'image 206 image/png'|'image 206 image/jpeg'|'image 206 image/webp'|'video 206 video/mp4') ;;
+      *)
+        echo "Creative cover or preview is not readable with the expected media type" >&2
+        exit 1
+        ;;
+    esac
+  done <<< "$media_paths"
+else
+  printf '%s' "$catalog_body" | "$python_bin" "$script_dir/verify-release-contract.py" catalog "$release_mode"
+fi
 
 echo "Checking the observable PayPal/recharge contract"
 fetch --fail --silent --show-error "$api_url/api/v1/app/paypal/config" \
