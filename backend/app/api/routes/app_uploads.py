@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentAppUser, SessionDep
 from app.core.config import settings
-from app.models import AppUpload, AppUploadPublic
+from app.models import AppEffect, AppUpload, AppUploadPublic
 from app.services.commercial_access import (
     lock_commercial_user,
 )
@@ -32,6 +32,8 @@ async def upload_app_image(
     session: SessionDep,
     current_app_user: CurrentAppUser,
     file: UploadFile = File(...),
+    rights_confirmed: bool = Form(False),
+    effect_id: uuid.UUID | None = Form(None),
 ) -> AppUploadPublic:
     """
     Store an App image and return a stable application URL.
@@ -39,6 +41,19 @@ async def upload_app_image(
     require_generation_access(request, session, current_app_user, verify_profile=True)
     lock_commercial_user(session, current_app_user)
     require_new_generation(request, session, current_app_user)
+    if settings.ENVIRONMENT != "local" and not rights_confirmed:
+        raise HTTPException(422, "Confirm rights to use the uploaded image")
+    if effect_id is not None:
+        effect = session.get(AppEffect, effect_id)
+        if (
+            effect is None
+            or effect.publish_status != "published"
+            or not effect.is_enabled
+        ):
+            raise HTTPException(404, "Effect is unavailable for image upload")
+    from app.services.operational_budget import reserve_cost
+
+    reserve_cost(session, key=f"upload:{uuid.uuid4()}", source="r2", price_key="upload")
     # Do not retain the account lock during object storage network I/O.
     session.commit()
     content = await file.read(settings.MAX_UPLOAD_IMAGE_BYTES + 1)
@@ -59,11 +74,14 @@ async def upload_app_image(
     expires_at = datetime.now(UTC) + timedelta(hours=settings.APP_MEDIA_RETENTION_HOURS)
     upload = AppUpload(
         app_user_id=current_app_user.id,
+        effect_id=effect_id,
         url=stored_image.url,
         object_key=stored_image.object_key,
         content_type=stored_image.content_type,
         size=stored_image.size,
+        rights_confirmed=rights_confirmed,
         expires_at=expires_at,
+        review_status="approved" if settings.ENVIRONMENT == "local" else "pending",
     )
     try:
         lock_commercial_user(session, current_app_user)
@@ -80,6 +98,40 @@ async def upload_app_image(
             raise
         raise HTTPException(status_code=500, detail="Unable to record image upload")
     return AppUploadPublic.model_validate(upload)
+
+
+@router.get("/{upload_id}", response_model=AppUploadPublic)
+def read_owned_upload(
+    session: SessionDep,
+    upload_id: uuid.UUID,
+    current_app_user: CurrentAppUser,
+) -> AppUploadPublic:
+    upload = session.get(AppUpload, upload_id)
+    if upload is None or upload.app_user_id != current_app_user.id:
+        raise HTTPException(404, "Image upload not found")
+    return AppUploadPublic.model_validate(upload)
+
+
+@router.get("/{upload_id}/content", include_in_schema=False)
+def read_owned_upload_content(
+    session: SessionDep,
+    upload_id: uuid.UUID,
+    current_app_user: CurrentAppUser,
+) -> Response:
+    upload = session.get(AppUpload, upload_id)
+    if upload is None or upload.app_user_id != current_app_user.id:
+        raise HTTPException(404, "Image upload not found")
+    if upload.status != "active" or upload.expires_at <= datetime.now(UTC):
+        raise HTTPException(410, "Image upload is unavailable")
+    try:
+        image = get_image_storage().read_app_image(upload.url)
+    except ImageStorageError as exc:
+        raise HTTPException(exc.status_code, exc.detail) from exc
+    return Response(
+        content=image.content,
+        media_type=image.content_type,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 def _get_active_upload(

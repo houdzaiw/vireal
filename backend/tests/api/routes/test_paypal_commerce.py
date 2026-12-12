@@ -625,6 +625,44 @@ def test_geo_signature_and_no_secrets(client, monkeypatch):
     assert client.get(path).headers["cache-control"] == "no-store"
 
 
+def test_public_recharge_pauses_when_generation_supply_is_missing(
+    client, commerce_setup, monkeypatch
+):
+    key = f"existing-{uuid.uuid4()}"
+    headers, existing = create(client, key=key)
+    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
+    monkeypatch.setattr(settings, "APP_VIDEO_SUBMISSIONS_ENABLED", False)
+    monkeypatch.setattr(settings, "APP_LAUNCH_EFFECT_SLUGS", [])
+    config = client.get("/api/v1/app/paypal/config").json()
+    assert not config["recharge_enabled"]
+    assert not config["generation_enabled"]
+    rejected = client.post(
+        "/api/v1/app/paypal/orders",
+        headers={**headers, "Idempotency-Key": str(uuid.uuid4())},
+        json={"product_id": "coins_100"},
+    )
+    assert rejected.status_code == 503
+    assert commerce_setup.create_calls == 1
+    repeated = client.post(
+        "/api/v1/app/paypal/orders",
+        headers={**headers, "Idempotency-Key": key},
+        json={"product_id": "coins_100"},
+    )
+    assert repeated.status_code == 200
+    assert repeated.json()["id"] == existing["id"]
+    monkeypatch.setattr(settings, "APP_VIDEO_SUBMISSIONS_ENABLED", True)
+    # A raw open flag cannot sell credits without the managed media allocation
+    # and reviewed public effect catalog.
+    assert not client.get("/api/v1/app/paypal/config").json()["recharge_enabled"]
+    missing_allocation = client.post(
+        "/api/v1/app/paypal/orders",
+        headers={**headers, "Idempotency-Key": str(uuid.uuid4())},
+        json={"product_id": "coins_100"},
+    )
+    assert missing_allocation.status_code == 503
+    assert commerce_setup.create_calls == 1
+
+
 def test_region_gate_blocks_orders_uploads_and_new_generation(client, monkeypatch):
     headers, _ = app_authentication_headers(client=client)
     monkeypatch.setattr(settings, "APP_REGION_ENFORCEMENT_ENABLED", True)
@@ -841,3 +879,38 @@ def test_rest_signature_preserves_raw_body_and_fixed_host():
         )
     finally:
         client.close()
+
+
+def test_usd_pause_blocks_new_orders_but_preserves_existing_capture_and_reads(
+    client, commerce_setup, db, monkeypatch
+):
+    from app.models_operations import AppBudgetWindow
+
+    monkeypatch.setattr(settings, "APP_BUDGET_GUARD_ENABLED", True)
+    headers, order = create(client)
+    approve(commerce_setup, order)
+    window = db.exec(select(AppBudgetWindow)).one()
+    window.state = "paused"
+    window.pause_reason = "operator_pause"
+    db.add(window)
+    db.commit()
+    denied = client.post(
+        "/api/v1/app/paypal/orders",
+        headers={**headers, "Idempotency-Key": uuid.uuid4().hex},
+        json={"product_id": "coins_100"},
+    )
+    assert denied.status_code == 503
+    assert commerce_setup.create_calls == 1
+    path = "/api/v1/app/paypal/orders/" + order["id"] + "/capture"
+    first = client.post(path, headers=headers)
+    second = client.post(path, headers=headers)
+    assert first.status_code == second.status_code == 200
+    assert first.json()["status"] == second.json()["status"] == "paid"
+    assert (
+        client.get("/api/v1/app/orders/" + order["id"], headers=headers).status_code
+        == 200
+    )
+    entries = db.exec(
+        select(AppCoinLedger).where(AppCoinLedger.order_id == uuid.UUID(order["id"]))
+    ).all()
+    assert len(entries) == 1

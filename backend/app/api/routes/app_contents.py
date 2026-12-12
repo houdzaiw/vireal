@@ -13,6 +13,7 @@ from app.models import (
     AppContentPublic,
     AppContentsPublic,
 )
+from app.services.account_deletion import lock_user_without_pending_deletion
 from app.services.storage import is_supported_uploaded_image_url
 
 router = APIRouter(prefix="/app/contents", tags=["app contents"])
@@ -63,6 +64,7 @@ def create_content(
     """
     Publish a text/image post. It is visible immediately after commit.
     """
+    lock_user_without_pending_deletion(session, current_app_user)
     normalized_content = _normalize_content_input(content_in)
     content = crud.create_app_content(
         session=session, app_user=current_app_user, content_in=normalized_content

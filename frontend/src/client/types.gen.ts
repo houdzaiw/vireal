@@ -353,6 +353,112 @@ export type AdminMediaPublic = {
 };
 
 /**
+ * AdminUploadPublic
+ */
+export type AdminUploadPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * App User Id
+     */
+    app_user_id: string;
+    /**
+     * Effect Id
+     */
+    effect_id: string | null;
+    /**
+     * Effect Slug
+     */
+    effect_slug?: string | null;
+    /**
+     * Effect Title
+     */
+    effect_title?: string | null;
+    /**
+     * Category Slug
+     */
+    category_slug?: string | null;
+    /**
+     * Content Type
+     */
+    content_type: string;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Rights Confirmed
+     */
+    rights_confirmed: boolean;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Review Status
+     */
+    review_status: string;
+    /**
+     * Created At
+     */
+    created_at: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Reviewed At
+     */
+    reviewed_at: string | null;
+    /**
+     * Reviewed By Admin Id
+     */
+    reviewed_by_admin_id: string | null;
+    /**
+     * Review Note
+     */
+    review_note: string | null;
+};
+
+/**
+ * AdminUploadReview
+ */
+export type AdminUploadReview = {
+    /**
+     * Decision
+     */
+    decision: 'approve' | 'reject';
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Idempotency Key
+     */
+    idempotency_key: string;
+    /**
+     * Review Checks
+     */
+    review_checks?: Array<'usage_rights' | 'effect_scope' | 'content_safety'>;
+};
+
+/**
+ * AdminUploadsPublic
+ */
+export type AdminUploadsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AdminUploadPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * AdminVariantInput
  */
 export type AdminVariantInput = {
@@ -463,6 +569,24 @@ export type AdminVideoTaskAction = {
 };
 
 /**
+ * AdminVideoTaskContentReview
+ */
+export type AdminVideoTaskContentReview = {
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Idempotency Key
+     */
+    idempotency_key: string;
+    /**
+     * Decision
+     */
+    decision: 'approve' | 'reject';
+};
+
+/**
  * AdminVideoTaskPublic
  */
 export type AdminVideoTaskPublic = {
@@ -498,6 +622,10 @@ export type AdminVideoTaskPublic = {
      * Status
      */
     status: string;
+    /**
+     * Delivery Review Status
+     */
+    delivery_review_status: string;
     /**
      * Duration
      */
@@ -590,6 +718,108 @@ export type AdminVideoTasksPublic = {
      * Data
      */
     data: Array<AdminVideoTaskPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * AppAccountDeletionConfirmation
+ */
+export type AppAccountDeletionConfirmation = {
+    /**
+     * Confirm
+     */
+    confirm: true;
+};
+
+/**
+ * AppAccountDeletionPolicyPublic
+ */
+export type AppAccountDeletionPolicyPublic = {
+    /**
+     * Processing Days
+     */
+    processing_days: number;
+    /**
+     * Retention Notice
+     */
+    retention_notice: string;
+};
+
+/**
+ * AppAccountDeletionRequestAdminPublic
+ */
+export type AppAccountDeletionRequestAdminPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Status
+     */
+    status: 'requested' | 'processing' | 'completed';
+    /**
+     * Retention Notice
+     */
+    retention_notice: string;
+    /**
+     * Requested At
+     */
+    requested_at: string;
+    /**
+     * Due At
+     */
+    due_at: string;
+    /**
+     * Completed At
+     */
+    completed_at?: string | null;
+    /**
+     * App User Id
+     */
+    app_user_id: string | null;
+};
+
+/**
+ * AppAccountDeletionRequestPublic
+ */
+export type AppAccountDeletionRequestPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Status
+     */
+    status: 'requested' | 'processing' | 'completed';
+    /**
+     * Retention Notice
+     */
+    retention_notice: string;
+    /**
+     * Requested At
+     */
+    requested_at: string;
+    /**
+     * Due At
+     */
+    due_at: string;
+    /**
+     * Completed At
+     */
+    completed_at?: string | null;
+};
+
+/**
+ * AppAccountDeletionRequestsPublic
+ */
+export type AppAccountDeletionRequestsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AppAccountDeletionRequestAdminPublic>;
     /**
      * Count
      */
@@ -1601,6 +1831,10 @@ export type AppUploadPublic = {
      */
     id: string;
     /**
+     * Effect Id
+     */
+    effect_id?: string | null;
+    /**
      * Url
      */
     url: string;
@@ -1616,6 +1850,10 @@ export type AppUploadPublic = {
      * Expires At
      */
     expires_at: string;
+    /**
+     * Review Status
+     */
+    review_status?: 'approved' | 'pending' | 'rejected' | 'expired';
 };
 
 /**
@@ -1912,6 +2150,10 @@ export type AppVideoTaskPublic = {
      */
     playback_url_expires_at?: string | null;
     /**
+     * Content Review Status
+     */
+    content_review_status?: 'available' | 'pending' | 'dismissed' | 'removed' | 'rejected' | 'expired';
+    /**
      * Coin Refunded At
      */
     coin_refunded_at?: string | null;
@@ -1970,6 +2212,50 @@ export type AppVideoTaskQuotaPublic = {
      * Global Real Remaining
      */
     global_real_remaining?: number;
+};
+
+/**
+ * AppVideoTaskReportCreate
+ */
+export type AppVideoTaskReportCreate = {
+    /**
+     * Reason
+     */
+    reason: 'unsafe' | 'identity' | 'copyright' | 'other';
+    /**
+     * Details
+     */
+    details?: string | null;
+};
+
+/**
+ * AppVideoTaskReportPublic
+ */
+export type AppVideoTaskReportPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Video Task Id
+     */
+    video_task_id: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Status
+     */
+    status: 'open' | 'dismissed' | 'removed';
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Resolved At
+     */
+    resolved_at?: string | null;
 };
 
 /**
@@ -2046,6 +2332,14 @@ export type Body_app_uploads_upload_app_image = {
      * File
      */
     file: Blob | File;
+    /**
+     * Rights Confirmed
+     */
+    rights_confirmed?: boolean;
+    /**
+     * Effect Id
+     */
+    effect_id?: string | null;
 };
 
 /**
@@ -2590,6 +2884,80 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * VideoReportAdminPublic
+ */
+export type VideoReportAdminPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Video Task Id
+     */
+    video_task_id: string;
+    /**
+     * Reporter App User Id
+     */
+    reporter_app_user_id: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Details
+     */
+    details: string | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Resolution Note
+     */
+    resolution_note: string | null;
+    /**
+     * Reviewed By Admin Id
+     */
+    reviewed_by_admin_id: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Resolved At
+     */
+    resolved_at: string | null;
+};
+
+/**
+ * VideoReportResolve
+ */
+export type VideoReportResolve = {
+    /**
+     * Decision
+     */
+    decision: 'dismiss' | 'remove';
+    /**
+     * Note
+     */
+    note: string;
+};
+
+/**
+ * VideoReportsAdminPublic
+ */
+export type VideoReportsAdminPublic = {
+    /**
+     * Data
+     */
+    data: Array<VideoReportAdminPublic>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 export type loginLoginAccessTokenData = {
@@ -3384,6 +3752,63 @@ export type appUsersUpdateAppUserMeResponses = {
 
 export type appUsersUpdateAppUserMeResponse = appUsersUpdateAppUserMeResponses[keyof appUsersUpdateAppUserMeResponses];
 
+export type appUsersReadMyDeletionRequestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/app/users/me/deletion-request';
+};
+
+export type appUsersReadMyDeletionRequestResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppAccountDeletionRequestPublic;
+};
+
+export type appUsersReadMyDeletionRequestResponse = appUsersReadMyDeletionRequestResponses[keyof appUsersReadMyDeletionRequestResponses];
+
+export type appUsersRequestMyAccountDeletionData = {
+    body: AppAccountDeletionConfirmation;
+    path?: never;
+    query?: never;
+    url: '/api/v1/app/users/me/deletion-request';
+};
+
+export type appUsersRequestMyAccountDeletionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type appUsersRequestMyAccountDeletionError = appUsersRequestMyAccountDeletionErrors[keyof appUsersRequestMyAccountDeletionErrors];
+
+export type appUsersRequestMyAccountDeletionResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppAccountDeletionRequestPublic;
+};
+
+export type appUsersRequestMyAccountDeletionResponse = appUsersRequestMyAccountDeletionResponses[keyof appUsersRequestMyAccountDeletionResponses];
+
+export type appUsersReadAccountDeletionPolicyData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/app/users/me/deletion-policy';
+};
+
+export type appUsersReadAccountDeletionPolicyResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppAccountDeletionPolicyPublic;
+};
+
+export type appUsersReadAccountDeletionPolicyResponse = appUsersReadAccountDeletionPolicyResponses[keyof appUsersReadAccountDeletionPolicyResponses];
+
 export type appUploadsUploadAppImageData = {
     body: Body_app_uploads_upload_app_image;
     path?: never;
@@ -3408,6 +3833,36 @@ export type appUploadsUploadAppImageResponses = {
 };
 
 export type appUploadsUploadAppImageResponse = appUploadsUploadAppImageResponses[keyof appUploadsUploadAppImageResponses];
+
+export type appUploadsReadOwnedUploadData = {
+    body?: never;
+    path: {
+        /**
+         * Upload Id
+         */
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/app/uploads/{upload_id}';
+};
+
+export type appUploadsReadOwnedUploadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type appUploadsReadOwnedUploadError = appUploadsReadOwnedUploadErrors[keyof appUploadsReadOwnedUploadErrors];
+
+export type appUploadsReadOwnedUploadResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppUploadPublic;
+};
+
+export type appUploadsReadOwnedUploadResponse = appUploadsReadOwnedUploadResponses[keyof appUploadsReadOwnedUploadResponses];
 
 export type appContentsCreateContentData = {
     body: AppContentCreate;
@@ -4044,6 +4499,36 @@ export type appVideoTasksReadVideoTaskResponses = {
 
 export type appVideoTasksReadVideoTaskResponse = appVideoTasksReadVideoTaskResponses[keyof appVideoTasksReadVideoTaskResponses];
 
+export type appVideoTasksReportVideoTaskData = {
+    body: AppVideoTaskReportCreate;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/app/video-tasks/{task_id}/report';
+};
+
+export type appVideoTasksReportVideoTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type appVideoTasksReportVideoTaskError = appVideoTasksReportVideoTaskErrors[keyof appVideoTasksReportVideoTaskErrors];
+
+export type appVideoTasksReportVideoTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppVideoTaskReportPublic;
+};
+
+export type appVideoTasksReportVideoTaskResponse = appVideoTasksReportVideoTaskResponses[keyof appVideoTasksReportVideoTaskResponses];
+
 export type appVideoTasksDownloadVideoTaskData = {
     body?: never;
     path: {
@@ -4087,6 +4572,44 @@ export type appWalletReadWalletResponses = {
 };
 
 export type appWalletReadWalletResponse = appWalletReadWalletResponses[keyof appWalletReadWalletResponses];
+
+export type adminAppReadAccountDeletionRequestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Status
+         */
+        status?: 'open' | 'requested' | 'processing' | 'completed' | null;
+    };
+    url: '/api/v1/admin/app/account-deletion-requests';
+};
+
+export type adminAppReadAccountDeletionRequestsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminAppReadAccountDeletionRequestsError = adminAppReadAccountDeletionRequestsErrors[keyof adminAppReadAccountDeletionRequestsErrors];
+
+export type adminAppReadAccountDeletionRequestsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppAccountDeletionRequestsPublic;
+};
+
+export type adminAppReadAccountDeletionRequestsResponse = adminAppReadAccountDeletionRequestsResponses[keyof adminAppReadAccountDeletionRequestsResponses];
 
 export type adminAppApprovePaypalReplacementData = {
     body: AppPayPalReplacementApproval;
@@ -5220,6 +5743,170 @@ export type adminEffectCatalogAdjustUserCoinsResponses = {
 
 export type adminEffectCatalogAdjustUserCoinsResponse = adminEffectCatalogAdjustUserCoinsResponses[keyof adminEffectCatalogAdjustUserCoinsResponses];
 
+export type adminUploadReviewsReadUploadsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Pending Only
+         */
+        pending_only?: boolean;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/admin/app/uploads';
+};
+
+export type adminUploadReviewsReadUploadsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminUploadReviewsReadUploadsError = adminUploadReviewsReadUploadsErrors[keyof adminUploadReviewsReadUploadsErrors];
+
+export type adminUploadReviewsReadUploadsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminUploadsPublic;
+};
+
+export type adminUploadReviewsReadUploadsResponse = adminUploadReviewsReadUploadsResponses[keyof adminUploadReviewsReadUploadsResponses];
+
+export type adminUploadReviewsReadImageForReviewData = {
+    body?: never;
+    path: {
+        /**
+         * Upload Id
+         */
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/uploads/{upload_id}/review-image';
+};
+
+export type adminUploadReviewsReadImageForReviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminUploadReviewsReadImageForReviewError = adminUploadReviewsReadImageForReviewErrors[keyof adminUploadReviewsReadImageForReviewErrors];
+
+export type adminUploadReviewsReadImageForReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type adminUploadReviewsReviewUploadData = {
+    body: AdminUploadReview;
+    path: {
+        /**
+         * Upload Id
+         */
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/uploads/{upload_id}/content-review';
+};
+
+export type adminUploadReviewsReviewUploadErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminUploadReviewsReviewUploadError = adminUploadReviewsReviewUploadErrors[keyof adminUploadReviewsReviewUploadErrors];
+
+export type adminUploadReviewsReviewUploadResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminUploadPublic;
+};
+
+export type adminUploadReviewsReviewUploadResponse = adminUploadReviewsReviewUploadResponses[keyof adminUploadReviewsReviewUploadResponses];
+
+export type adminVideoReportsListVideoReportsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: 'open' | 'dismissed' | 'removed' | null;
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/admin/app/video-reports';
+};
+
+export type adminVideoReportsListVideoReportsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminVideoReportsListVideoReportsError = adminVideoReportsListVideoReportsErrors[keyof adminVideoReportsListVideoReportsErrors];
+
+export type adminVideoReportsListVideoReportsResponses = {
+    /**
+     * Successful Response
+     */
+    200: VideoReportsAdminPublic;
+};
+
+export type adminVideoReportsListVideoReportsResponse = adminVideoReportsListVideoReportsResponses[keyof adminVideoReportsListVideoReportsResponses];
+
+export type adminVideoReportsResolveVideoReportData = {
+    body: VideoReportResolve;
+    path: {
+        /**
+         * Report Id
+         */
+        report_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/video-reports/{report_id}/resolve';
+};
+
+export type adminVideoReportsResolveVideoReportErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminVideoReportsResolveVideoReportError = adminVideoReportsResolveVideoReportErrors[keyof adminVideoReportsResolveVideoReportErrors];
+
+export type adminVideoReportsResolveVideoReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: VideoReportAdminPublic;
+};
+
+export type adminVideoReportsResolveVideoReportResponse = adminVideoReportsResolveVideoReportResponses[keyof adminVideoReportsResolveVideoReportResponses];
+
 export type adminVideoTasksReadVideoTasksData = {
     body?: never;
     path?: never;
@@ -5295,6 +5982,64 @@ export type adminVideoTasksReadVideoTaskResponses = {
 };
 
 export type adminVideoTasksReadVideoTaskResponse = adminVideoTasksReadVideoTaskResponses[keyof adminVideoTasksReadVideoTaskResponses];
+
+export type adminVideoTasksReadVideoForReviewData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/video-tasks/{task_id}/review-video';
+};
+
+export type adminVideoTasksReadVideoForReviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminVideoTasksReadVideoForReviewError = adminVideoTasksReadVideoForReviewErrors[keyof adminVideoTasksReadVideoForReviewErrors];
+
+export type adminVideoTasksReadVideoForReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type adminVideoTasksReviewVideoDeliveryData = {
+    body: AdminVideoTaskContentReview;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/video-tasks/{task_id}/content-review';
+};
+
+export type adminVideoTasksReviewVideoDeliveryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminVideoTasksReviewVideoDeliveryError = adminVideoTasksReviewVideoDeliveryErrors[keyof adminVideoTasksReviewVideoDeliveryErrors];
+
+export type adminVideoTasksReviewVideoDeliveryResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminVideoTaskPublic;
+};
+
+export type adminVideoTasksReviewVideoDeliveryResponse = adminVideoTasksReviewVideoDeliveryResponses[keyof adminVideoTasksReviewVideoDeliveryResponses];
 
 export type adminVideoTasksReconcileVideoTaskData = {
     body: AdminVideoTaskAction;

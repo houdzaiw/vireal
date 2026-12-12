@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { adminAppApprovePaypalReplacementData, adminAppApprovePaypalReplacementErrors, adminAppApprovePaypalReplacementResponses, adminAppCreateAppConfigData, adminAppCreateAppConfigErrors, adminAppCreateAppConfigResponses, adminAppDeleteAppContentData, adminAppDeleteAppContentErrors, adminAppDeleteAppContentResponses, adminAppDeleteAppGenerationData, adminAppDeleteAppGenerationErrors, adminAppDeleteAppGenerationResponses, adminAppDeleteAppUserData, adminAppDeleteAppUserErrors, adminAppDeleteAppUserResponses, adminAppReadAppAdminOperationLogsData, adminAppReadAppAdminOperationLogsErrors, adminAppReadAppAdminOperationLogsResponses, adminAppReadAppConfigData, adminAppReadAppConfigErrors, adminAppReadAppConfigResponses, adminAppReadAppConfigsData, adminAppReadAppConfigsErrors, adminAppReadAppConfigsResponses, adminAppReadAppContentsData, adminAppReadAppContentsErrors, adminAppReadAppContentsResponses, adminAppReadAppGenerationData, adminAppReadAppGenerationErrors, adminAppReadAppGenerationResponses, adminAppReadAppGenerationsData, adminAppReadAppGenerationsErrors, adminAppReadAppGenerationsResponses, adminAppReadAppOrderData, adminAppReadAppOrderErrors, adminAppReadAppOrderEventsData, adminAppReadAppOrderEventsErrors, adminAppReadAppOrderEventsResponses, adminAppReadAppOrderResponses, adminAppReadAppOrdersData, adminAppReadAppOrdersErrors, adminAppReadAppOrdersResponses, adminAppReadAppUsersData, adminAppReadAppUsersErrors, adminAppReadAppUsersResponses, adminAppReadAppUserWalletData, adminAppReadAppUserWalletErrors, adminAppReadAppUserWalletResponses, adminAppReadPaymentCasesData, adminAppReadPaymentCasesErrors, adminAppReadPaymentCasesResponses, adminAppResolvePaymentCaseData, adminAppResolvePaymentCaseErrors, adminAppResolvePaymentCaseResponses, adminAppUpdateAppConfigData, adminAppUpdateAppConfigErrors, adminAppUpdateAppConfigResponses, adminAppUpdateAppUserStatusData, adminAppUpdateAppUserStatusErrors, adminAppUpdateAppUserStatusResponses, adminEffectCatalogAdjustUserCoinsData, adminEffectCatalogAdjustUserCoinsErrors, adminEffectCatalogAdjustUserCoinsResponses, adminEffectCatalogCreateCategoryData, adminEffectCatalogCreateCategoryErrors, adminEffectCatalogCreateCategoryResponses, adminEffectCatalogCreateEffectData, adminEffectCatalogCreateEffectErrors, adminEffectCatalogCreateEffectResponses, adminEffectCatalogCreateVariantData, adminEffectCatalogCreateVariantErrors, adminEffectCatalogCreateVariantResponses, adminEffectCatalogDeleteCategoryData, adminEffectCatalogDeleteCategoryErrors, adminEffectCatalogDeleteCategoryResponses, adminEffectCatalogDeleteEffectData, adminEffectCatalogDeleteEffectErrors, adminEffectCatalogDeleteEffectResponses, adminEffectCatalogDeleteMediaAssetData, adminEffectCatalogDeleteMediaAssetErrors, adminEffectCatalogDeleteMediaAssetResponses, adminEffectCatalogDeleteVariantData, adminEffectCatalogDeleteVariantErrors, adminEffectCatalogDeleteVariantResponses, adminEffectCatalogListCategoriesData, adminEffectCatalogListCategoriesResponses, adminEffectCatalogListEffectsData, adminEffectCatalogListEffectsErrors, adminEffectCatalogListEffectsResponses, adminEffectCatalogPublishEffectData, adminEffectCatalogPublishEffectErrors, adminEffectCatalogPublishEffectResponses, adminEffectCatalogReadEffectData, adminEffectCatalogReadEffectErrors, adminEffectCatalogReadEffectResponses, adminEffectCatalogUpdateCategoryData, adminEffectCatalogUpdateCategoryErrors, adminEffectCatalogUpdateCategoryResponses, adminEffectCatalogUpdateEffectData, adminEffectCatalogUpdateEffectErrors, adminEffectCatalogUpdateEffectResponses, adminEffectCatalogUpdateVariantData, adminEffectCatalogUpdateVariantErrors, adminEffectCatalogUpdateVariantResponses, adminEffectCatalogUploadMediaAssetData, adminEffectCatalogUploadMediaAssetErrors, adminEffectCatalogUploadMediaAssetResponses, adminVideoTasksReadVideoTaskData, adminVideoTasksReadVideoTaskErrors, adminVideoTasksReadVideoTaskResponses, adminVideoTasksReadVideoTasksData, adminVideoTasksReadVideoTasksErrors, adminVideoTasksReadVideoTasksResponses, adminVideoTasksReconcileVideoTaskData, adminVideoTasksReconcileVideoTaskErrors, adminVideoTasksReconcileVideoTaskResponses, adminVideoTasksResolveVideoTaskData, adminVideoTasksResolveVideoTaskErrors, adminVideoTasksResolveVideoTaskResponses, appAuthDeviceLoginData, appAuthDeviceLoginErrors, appAuthDeviceLoginResponses, appAuthInitializeClerkSessionData, appAuthInitializeClerkSessionResponses, appAuthLogoutClerkSessionData, appAuthLogoutClerkSessionResponses, appAuthTestAppTokenData, appAuthTestAppTokenResponses, appConfigsReadAppConfigsData, appConfigsReadAppConfigsResponses, appContentsCreateContentData, appContentsCreateContentErrors, appContentsCreateContentResponses, appContentsReadContentData, appContentsReadContentErrors, appContentsReadContentFeedData, appContentsReadContentFeedErrors, appContentsReadContentFeedResponses, appContentsReadContentResponses, appEffectCatalogReadEffectCatalogData, appEffectCatalogReadEffectCatalogResponses, appEffectCatalogReadEffectData, appEffectCatalogReadEffectErrors, appEffectCatalogReadEffectResponses, appEffectCatalogReadMediaAssetData, appEffectCatalogReadMediaAssetErrors, appEffectCatalogReadMediaAssetResponses, appGenerationsCreateGenerationData, appGenerationsCreateGenerationErrors, appGenerationsCreateGenerationResponses, appGenerationsDeleteGenerationData, appGenerationsDeleteGenerationErrors, appGenerationsDeleteGenerationResponses, appGenerationsReadGenerationData, appGenerationsReadGenerationErrors, appGenerationsReadGenerationQuotaData, appGenerationsReadGenerationQuotaResponses, appGenerationsReadGenerationResponses, appGenerationsReadGenerationsData, appGenerationsReadGenerationsErrors, appGenerationsReadGenerationsResponses, appOrdersCreateOrderData, appOrdersCreateOrderErrors, appOrdersCreateOrderResponses, appOrdersReadOrderData, appOrdersReadOrderErrors, appOrdersReadOrderResponses, appOrdersReadOrdersData, appOrdersReadOrdersErrors, appOrdersReadOrdersResponses, appPaypalCapturePaypalOrderData, appPaypalCapturePaypalOrderErrors, appPaypalCapturePaypalOrderResponses, appPaypalCreatePaypalOrderData, appPaypalCreatePaypalOrderErrors, appPaypalCreatePaypalOrderResponses, appPaypalCreateReplacementOrderData, appPaypalCreateReplacementOrderErrors, appPaypalCreateReplacementOrderResponses, appPaypalInspectPaypalOrderRecoveryData, appPaypalInspectPaypalOrderRecoveryErrors, appPaypalInspectPaypalOrderRecoveryResponses, appPaypalPaymentConfigData, appPaypalPaymentConfigResponses, appPaypalResumePaypalCheckoutData, appPaypalResumePaypalCheckoutErrors, appPaypalResumePaypalCheckoutResponses, appUploadsUploadAppImageData, appUploadsUploadAppImageErrors, appUploadsUploadAppImageResponses, appUsersReadAppUserMeData, appUsersReadAppUserMeResponses, appUsersUpdateAppUserMeData, appUsersUpdateAppUserMeErrors, appUsersUpdateAppUserMeResponses, appVideoTasksCreateVideoTaskData, appVideoTasksCreateVideoTaskErrors, appVideoTasksCreateVideoTaskResponses, appVideoTasksDeleteVideoTaskData, appVideoTasksDeleteVideoTaskErrors, appVideoTasksDeleteVideoTaskResponses, appVideoTasksDownloadVideoTaskData, appVideoTasksDownloadVideoTaskErrors, appVideoTasksDownloadVideoTaskResponses, appVideoTasksReadVideoTaskData, appVideoTasksReadVideoTaskErrors, appVideoTasksReadVideoTaskResponses, appVideoTasksReadVideoTasksData, appVideoTasksReadVideoTasksErrors, appVideoTasksReadVideoTasksResponses, appWalletReadWalletData, appWalletReadWalletResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, loginAdminLoginAccessTokenData, loginAdminLoginAccessTokenErrors, loginAdminLoginAccessTokenResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, paymentWebhooksReceiveAppleIapCallbackData, paymentWebhooksReceiveAppleIapCallbackErrors, paymentWebhooksReceiveAppleIapCallbackResponses, paymentWebhooksReceiveGooglePlayCallbackData, paymentWebhooksReceiveGooglePlayCallbackErrors, paymentWebhooksReceiveGooglePlayCallbackResponses, paypalWebhooksPaypalWebhookData, paypalWebhooksPaypalWebhookResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replicateWebhooksReceiveReplicateWebhookData, replicateWebhooksReceiveReplicateWebhookErrors, replicateWebhooksReceiveReplicateWebhookResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { adminAppApprovePaypalReplacementData, adminAppApprovePaypalReplacementErrors, adminAppApprovePaypalReplacementResponses, adminAppCreateAppConfigData, adminAppCreateAppConfigErrors, adminAppCreateAppConfigResponses, adminAppDeleteAppContentData, adminAppDeleteAppContentErrors, adminAppDeleteAppContentResponses, adminAppDeleteAppGenerationData, adminAppDeleteAppGenerationErrors, adminAppDeleteAppGenerationResponses, adminAppDeleteAppUserData, adminAppDeleteAppUserErrors, adminAppDeleteAppUserResponses, adminAppReadAccountDeletionRequestsData, adminAppReadAccountDeletionRequestsErrors, adminAppReadAccountDeletionRequestsResponses, adminAppReadAppAdminOperationLogsData, adminAppReadAppAdminOperationLogsErrors, adminAppReadAppAdminOperationLogsResponses, adminAppReadAppConfigData, adminAppReadAppConfigErrors, adminAppReadAppConfigResponses, adminAppReadAppConfigsData, adminAppReadAppConfigsErrors, adminAppReadAppConfigsResponses, adminAppReadAppContentsData, adminAppReadAppContentsErrors, adminAppReadAppContentsResponses, adminAppReadAppGenerationData, adminAppReadAppGenerationErrors, adminAppReadAppGenerationResponses, adminAppReadAppGenerationsData, adminAppReadAppGenerationsErrors, adminAppReadAppGenerationsResponses, adminAppReadAppOrderData, adminAppReadAppOrderErrors, adminAppReadAppOrderEventsData, adminAppReadAppOrderEventsErrors, adminAppReadAppOrderEventsResponses, adminAppReadAppOrderResponses, adminAppReadAppOrdersData, adminAppReadAppOrdersErrors, adminAppReadAppOrdersResponses, adminAppReadAppUsersData, adminAppReadAppUsersErrors, adminAppReadAppUsersResponses, adminAppReadAppUserWalletData, adminAppReadAppUserWalletErrors, adminAppReadAppUserWalletResponses, adminAppReadPaymentCasesData, adminAppReadPaymentCasesErrors, adminAppReadPaymentCasesResponses, adminAppResolvePaymentCaseData, adminAppResolvePaymentCaseErrors, adminAppResolvePaymentCaseResponses, adminAppUpdateAppConfigData, adminAppUpdateAppConfigErrors, adminAppUpdateAppConfigResponses, adminAppUpdateAppUserStatusData, adminAppUpdateAppUserStatusErrors, adminAppUpdateAppUserStatusResponses, adminEffectCatalogAdjustUserCoinsData, adminEffectCatalogAdjustUserCoinsErrors, adminEffectCatalogAdjustUserCoinsResponses, adminEffectCatalogCreateCategoryData, adminEffectCatalogCreateCategoryErrors, adminEffectCatalogCreateCategoryResponses, adminEffectCatalogCreateEffectData, adminEffectCatalogCreateEffectErrors, adminEffectCatalogCreateEffectResponses, adminEffectCatalogCreateVariantData, adminEffectCatalogCreateVariantErrors, adminEffectCatalogCreateVariantResponses, adminEffectCatalogDeleteCategoryData, adminEffectCatalogDeleteCategoryErrors, adminEffectCatalogDeleteCategoryResponses, adminEffectCatalogDeleteEffectData, adminEffectCatalogDeleteEffectErrors, adminEffectCatalogDeleteEffectResponses, adminEffectCatalogDeleteMediaAssetData, adminEffectCatalogDeleteMediaAssetErrors, adminEffectCatalogDeleteMediaAssetResponses, adminEffectCatalogDeleteVariantData, adminEffectCatalogDeleteVariantErrors, adminEffectCatalogDeleteVariantResponses, adminEffectCatalogListCategoriesData, adminEffectCatalogListCategoriesResponses, adminEffectCatalogListEffectsData, adminEffectCatalogListEffectsErrors, adminEffectCatalogListEffectsResponses, adminEffectCatalogPublishEffectData, adminEffectCatalogPublishEffectErrors, adminEffectCatalogPublishEffectResponses, adminEffectCatalogReadEffectData, adminEffectCatalogReadEffectErrors, adminEffectCatalogReadEffectResponses, adminEffectCatalogUpdateCategoryData, adminEffectCatalogUpdateCategoryErrors, adminEffectCatalogUpdateCategoryResponses, adminEffectCatalogUpdateEffectData, adminEffectCatalogUpdateEffectErrors, adminEffectCatalogUpdateEffectResponses, adminEffectCatalogUpdateVariantData, adminEffectCatalogUpdateVariantErrors, adminEffectCatalogUpdateVariantResponses, adminEffectCatalogUploadMediaAssetData, adminEffectCatalogUploadMediaAssetErrors, adminEffectCatalogUploadMediaAssetResponses, adminUploadReviewsReadImageForReviewData, adminUploadReviewsReadImageForReviewErrors, adminUploadReviewsReadImageForReviewResponses, adminUploadReviewsReadUploadsData, adminUploadReviewsReadUploadsErrors, adminUploadReviewsReadUploadsResponses, adminUploadReviewsReviewUploadData, adminUploadReviewsReviewUploadErrors, adminUploadReviewsReviewUploadResponses, adminVideoReportsListVideoReportsData, adminVideoReportsListVideoReportsErrors, adminVideoReportsListVideoReportsResponses, adminVideoReportsResolveVideoReportData, adminVideoReportsResolveVideoReportErrors, adminVideoReportsResolveVideoReportResponses, adminVideoTasksReadVideoForReviewData, adminVideoTasksReadVideoForReviewErrors, adminVideoTasksReadVideoForReviewResponses, adminVideoTasksReadVideoTaskData, adminVideoTasksReadVideoTaskErrors, adminVideoTasksReadVideoTaskResponses, adminVideoTasksReadVideoTasksData, adminVideoTasksReadVideoTasksErrors, adminVideoTasksReadVideoTasksResponses, adminVideoTasksReconcileVideoTaskData, adminVideoTasksReconcileVideoTaskErrors, adminVideoTasksReconcileVideoTaskResponses, adminVideoTasksResolveVideoTaskData, adminVideoTasksResolveVideoTaskErrors, adminVideoTasksResolveVideoTaskResponses, adminVideoTasksReviewVideoDeliveryData, adminVideoTasksReviewVideoDeliveryErrors, adminVideoTasksReviewVideoDeliveryResponses, appAuthDeviceLoginData, appAuthDeviceLoginErrors, appAuthDeviceLoginResponses, appAuthInitializeClerkSessionData, appAuthInitializeClerkSessionResponses, appAuthLogoutClerkSessionData, appAuthLogoutClerkSessionResponses, appAuthTestAppTokenData, appAuthTestAppTokenResponses, appConfigsReadAppConfigsData, appConfigsReadAppConfigsResponses, appContentsCreateContentData, appContentsCreateContentErrors, appContentsCreateContentResponses, appContentsReadContentData, appContentsReadContentErrors, appContentsReadContentFeedData, appContentsReadContentFeedErrors, appContentsReadContentFeedResponses, appContentsReadContentResponses, appEffectCatalogReadEffectCatalogData, appEffectCatalogReadEffectCatalogResponses, appEffectCatalogReadEffectData, appEffectCatalogReadEffectErrors, appEffectCatalogReadEffectResponses, appEffectCatalogReadMediaAssetData, appEffectCatalogReadMediaAssetErrors, appEffectCatalogReadMediaAssetResponses, appGenerationsCreateGenerationData, appGenerationsCreateGenerationErrors, appGenerationsCreateGenerationResponses, appGenerationsDeleteGenerationData, appGenerationsDeleteGenerationErrors, appGenerationsDeleteGenerationResponses, appGenerationsReadGenerationData, appGenerationsReadGenerationErrors, appGenerationsReadGenerationQuotaData, appGenerationsReadGenerationQuotaResponses, appGenerationsReadGenerationResponses, appGenerationsReadGenerationsData, appGenerationsReadGenerationsErrors, appGenerationsReadGenerationsResponses, appOrdersCreateOrderData, appOrdersCreateOrderErrors, appOrdersCreateOrderResponses, appOrdersReadOrderData, appOrdersReadOrderErrors, appOrdersReadOrderResponses, appOrdersReadOrdersData, appOrdersReadOrdersErrors, appOrdersReadOrdersResponses, appPaypalCapturePaypalOrderData, appPaypalCapturePaypalOrderErrors, appPaypalCapturePaypalOrderResponses, appPaypalCreatePaypalOrderData, appPaypalCreatePaypalOrderErrors, appPaypalCreatePaypalOrderResponses, appPaypalCreateReplacementOrderData, appPaypalCreateReplacementOrderErrors, appPaypalCreateReplacementOrderResponses, appPaypalInspectPaypalOrderRecoveryData, appPaypalInspectPaypalOrderRecoveryErrors, appPaypalInspectPaypalOrderRecoveryResponses, appPaypalPaymentConfigData, appPaypalPaymentConfigResponses, appPaypalResumePaypalCheckoutData, appPaypalResumePaypalCheckoutErrors, appPaypalResumePaypalCheckoutResponses, appUploadsReadOwnedUploadData, appUploadsReadOwnedUploadErrors, appUploadsReadOwnedUploadResponses, appUploadsUploadAppImageData, appUploadsUploadAppImageErrors, appUploadsUploadAppImageResponses, appUsersReadAccountDeletionPolicyData, appUsersReadAccountDeletionPolicyResponses, appUsersReadAppUserMeData, appUsersReadAppUserMeResponses, appUsersReadMyDeletionRequestData, appUsersReadMyDeletionRequestResponses, appUsersRequestMyAccountDeletionData, appUsersRequestMyAccountDeletionErrors, appUsersRequestMyAccountDeletionResponses, appUsersUpdateAppUserMeData, appUsersUpdateAppUserMeErrors, appUsersUpdateAppUserMeResponses, appVideoTasksCreateVideoTaskData, appVideoTasksCreateVideoTaskErrors, appVideoTasksCreateVideoTaskResponses, appVideoTasksDeleteVideoTaskData, appVideoTasksDeleteVideoTaskErrors, appVideoTasksDeleteVideoTaskResponses, appVideoTasksDownloadVideoTaskData, appVideoTasksDownloadVideoTaskErrors, appVideoTasksDownloadVideoTaskResponses, appVideoTasksReadVideoTaskData, appVideoTasksReadVideoTaskErrors, appVideoTasksReadVideoTaskResponses, appVideoTasksReadVideoTasksData, appVideoTasksReadVideoTasksErrors, appVideoTasksReadVideoTasksResponses, appVideoTasksReportVideoTaskData, appVideoTasksReportVideoTaskErrors, appVideoTasksReportVideoTaskResponses, appWalletReadWalletData, appWalletReadWalletResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, loginAdminLoginAccessTokenData, loginAdminLoginAccessTokenErrors, loginAdminLoginAccessTokenResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, paymentWebhooksReceiveAppleIapCallbackData, paymentWebhooksReceiveAppleIapCallbackErrors, paymentWebhooksReceiveAppleIapCallbackResponses, paymentWebhooksReceiveGooglePlayCallbackData, paymentWebhooksReceiveGooglePlayCallbackErrors, paymentWebhooksReceiveGooglePlayCallbackResponses, paypalWebhooksPaypalWebhookData, paypalWebhooksPaypalWebhookResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replicateWebhooksReceiveReplicateWebhookData, replicateWebhooksReceiveReplicateWebhookErrors, replicateWebhooksReceiveReplicateWebhookResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -510,6 +510,48 @@ export class AppUsersService {
             }
         });
     }
+
+    /**
+     * Read My Deletion Request
+     */
+    public static readMyDeletionRequest<ThrowOnError extends boolean = true>(options?: Options<appUsersReadMyDeletionRequestData, ThrowOnError>) {
+        return (options?.client ?? client).get<appUsersReadMyDeletionRequestResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/app/users/me/deletion-request',
+            ...options
+        });
+    }
+
+    /**
+     * Request My Account Deletion
+     *
+     * Record an explicit request; never report cleanup as already complete.
+     */
+    public static requestMyAccountDeletion<ThrowOnError extends boolean = true>(options: Options<appUsersRequestMyAccountDeletionData, ThrowOnError>) {
+        return (options.client ?? client).post<appUsersRequestMyAccountDeletionResponses, appUsersRequestMyAccountDeletionErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/app/users/me/deletion-request',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Read Account Deletion Policy
+     */
+    public static readAccountDeletionPolicy<ThrowOnError extends boolean = true>(options?: Options<appUsersReadAccountDeletionPolicyData, ThrowOnError>) {
+        return (options?.client ?? client).get<appUsersReadAccountDeletionPolicyResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/app/users/me/deletion-policy',
+            ...options
+        });
+    }
 }
 
 export class AppUploadsService {
@@ -529,6 +571,18 @@ export class AppUploadsService {
                 'Content-Type': null,
                 ...options.headers
             }
+        });
+    }
+
+    /**
+     * Read Owned Upload
+     */
+    public static readOwnedUpload<ThrowOnError extends boolean = true>(options: Options<appUploadsReadOwnedUploadData, ThrowOnError>) {
+        return (options.client ?? client).get<appUploadsReadOwnedUploadResponses, appUploadsReadOwnedUploadErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/app/uploads/{upload_id}',
+            ...options
         });
     }
 }
@@ -865,6 +919,22 @@ export class AppVideoTasksService {
     }
 
     /**
+     * Report Video Task
+     */
+    public static reportVideoTask<ThrowOnError extends boolean = true>(options: Options<appVideoTasksReportVideoTaskData, ThrowOnError>) {
+        return (options.client ?? client).post<appVideoTasksReportVideoTaskResponses, appVideoTasksReportVideoTaskErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/app/video-tasks/{task_id}/report',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
      * Download Video Task
      */
     public static downloadVideoTask<ThrowOnError extends boolean = true>(options: Options<appVideoTasksDownloadVideoTaskData, ThrowOnError>) {
@@ -891,6 +961,20 @@ export class AppWalletService {
 }
 
 export class AdminAppService {
+    /**
+     * Read Account Deletion Requests
+     *
+     * Expose the manual fulfillment queue only to the protected admin API.
+     */
+    public static readAccountDeletionRequests<ThrowOnError extends boolean = true>(options?: Options<adminAppReadAccountDeletionRequestsData, ThrowOnError>) {
+        return (options?.client ?? client).get<adminAppReadAccountDeletionRequestsResponses, adminAppReadAccountDeletionRequestsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/admin/app/account-deletion-requests',
+            ...options
+        });
+    }
+
     /**
      * Approve Paypal Replacement
      *
@@ -1415,6 +1499,77 @@ export class AdminEffectCatalogService {
     }
 }
 
+export class AdminUploadReviewsService {
+    /**
+     * Read Uploads
+     */
+    public static readUploads<ThrowOnError extends boolean = true>(options?: Options<adminUploadReviewsReadUploadsData, ThrowOnError>) {
+        return (options?.client ?? client).get<adminUploadReviewsReadUploadsResponses, adminUploadReviewsReadUploadsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/admin/app/uploads',
+            ...options
+        });
+    }
+
+    /**
+     * Read Image For Review
+     */
+    public static readImageForReview<ThrowOnError extends boolean = true>(options: Options<adminUploadReviewsReadImageForReviewData, ThrowOnError>) {
+        return (options.client ?? client).get<adminUploadReviewsReadImageForReviewResponses, adminUploadReviewsReadImageForReviewErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/admin/app/uploads/{upload_id}/review-image',
+            ...options
+        });
+    }
+
+    /**
+     * Review Upload
+     */
+    public static reviewUpload<ThrowOnError extends boolean = true>(options: Options<adminUploadReviewsReviewUploadData, ThrowOnError>) {
+        return (options.client ?? client).post<adminUploadReviewsReviewUploadResponses, adminUploadReviewsReviewUploadErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/admin/app/uploads/{upload_id}/content-review',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class AdminVideoReportsService {
+    /**
+     * List Video Reports
+     */
+    public static listVideoReports<ThrowOnError extends boolean = true>(options?: Options<adminVideoReportsListVideoReportsData, ThrowOnError>) {
+        return (options?.client ?? client).get<adminVideoReportsListVideoReportsResponses, adminVideoReportsListVideoReportsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/admin/app/video-reports',
+            ...options
+        });
+    }
+
+    /**
+     * Resolve Video Report
+     */
+    public static resolveVideoReport<ThrowOnError extends boolean = true>(options: Options<adminVideoReportsResolveVideoReportData, ThrowOnError>) {
+        return (options.client ?? client).post<adminVideoReportsResolveVideoReportResponses, adminVideoReportsResolveVideoReportErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/admin/app/video-reports/{report_id}/resolve',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
 export class AdminVideoTasksService {
     /**
      * Read Video Tasks
@@ -1437,6 +1592,33 @@ export class AdminVideoTasksService {
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/admin/app/video-tasks/{task_id}',
             ...options
+        });
+    }
+
+    /**
+     * Read Video For Review
+     */
+    public static readVideoForReview<ThrowOnError extends boolean = true>(options: Options<adminVideoTasksReadVideoForReviewData, ThrowOnError>) {
+        return (options.client ?? client).get<adminVideoTasksReadVideoForReviewResponses, adminVideoTasksReadVideoForReviewErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/admin/app/video-tasks/{task_id}/review-video',
+            ...options
+        });
+    }
+
+    /**
+     * Review Video Delivery
+     */
+    public static reviewVideoDelivery<ThrowOnError extends boolean = true>(options: Options<adminVideoTasksReviewVideoDeliveryData, ThrowOnError>) {
+        return (options.client ?? client).post<adminVideoTasksReviewVideoDeliveryResponses, adminVideoTasksReviewVideoDeliveryErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/admin/app/video-tasks/{task_id}/content-review',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
         });
     }
 

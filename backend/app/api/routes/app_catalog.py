@@ -17,7 +17,12 @@ from app.models import (
     AppEffectVariant,
     AppManagedMediaAsset,
 )
-from app.services.commercial_access import launch_effect_allowed
+from app.services.commercial_access import (
+    CREATIVE_CATEGORY_SLUGS,
+    creative_effect_media_available,
+    launch_effect_allowed,
+    public_effect_variant_available,
+)
 from app.services.storage import ImageStorageError, get_image_storage
 
 router = APIRouter(prefix="/app", tags=["app effect catalog"])
@@ -86,6 +91,18 @@ def _variants_by_effect(session: SessionDep) -> dict[uuid.UUID, list[AppEffectVa
     return result
 
 
+def _sellable_variants(
+    effect: AppEffect,
+    category: AppEffectCategory,
+    variants: list[AppEffectVariant],
+) -> list[AppEffectVariant]:
+    return [
+        variant
+        for variant in variants
+        if public_effect_variant_available(effect, category, variant)
+    ]
+
+
 def _serialize_effect(
     *,
     session: SessionDep,
@@ -127,10 +144,7 @@ def _etag(payload: SQLModel) -> str:
     return f'"{digest}"'
 
 
-@router.get("/effect-catalog", response_model=EffectCatalogPublic)
-def read_effect_catalog(
-    *, session: SessionDep, request: Request, response: Response
-) -> Any:
+def build_public_catalog(session: SessionDep) -> EffectCatalogPublic:
     categories = session.exec(
         select(AppEffectCategory)
         .where(col(AppEffectCategory.is_enabled).is_(True))
@@ -153,10 +167,16 @@ def read_effect_catalog(
                 session=session,
                 effect=effect,
                 category=category,
-                variants=variants_by_effect.get(effect.id, []),
+                variants=_sellable_variants(
+                    effect, category, variants_by_effect.get(effect.id, [])
+                ),
             )
             for effect in effects
-            if variants_by_effect.get(effect.id) and launch_effect_allowed(effect.slug)
+            if _sellable_variants(
+                effect, category, variants_by_effect.get(effect.id, [])
+            )
+            and launch_effect_allowed(effect.slug)
+            and creative_effect_media_available(session, effect, category)
         ]
         if public_effects:
             try:
@@ -174,7 +194,30 @@ def read_effect_catalog(
                     effects=public_effects,
                 )
             )
-    payload = EffectCatalogPublic(categories=public_categories)
+    return EffectCatalogPublic(categories=public_categories)
+
+
+def public_launch_catalog_available(session: SessionDep) -> bool:
+    """Require every reviewed launch effect to remain publicly sellable."""
+    expected = settings.APP_LAUNCH_EFFECT_SLUGS
+    if not 1 <= len(expected) <= 3 or len(expected) != len(set(expected)):
+        return False
+    payload = build_public_catalog(session)
+    if any(
+        category.slug not in CREATIVE_CATEGORY_SLUGS for category in payload.categories
+    ):
+        return False
+    visible = [
+        effect.slug for category in payload.categories for effect in category.effects
+    ]
+    return len(visible) == len(expected) and set(visible) == set(expected)
+
+
+@router.get("/effect-catalog", response_model=EffectCatalogPublic)
+def read_effect_catalog(
+    *, session: SessionDep, request: Request, response: Response
+) -> Any:
+    payload = build_public_catalog(session)
     current_etag = _etag(payload)
     if request.headers.get("if-none-match") == current_etag:
         return Response(status_code=304, headers={"ETag": current_etag})
@@ -191,7 +234,7 @@ def read_media_asset(*, session: SessionDep, asset_id: uuid.UUID) -> RedirectRes
     # An opaque asset ID is not publication authorization. Only sign media that
     # is still attached to an effect available through the current public catalog.
     statement = (
-        select(AppEffect.id)
+        select(AppEffect, AppEffectCategory, AppEffectVariant)
         .join(
             AppEffectCategory, col(AppEffect.category_id) == col(AppEffectCategory.id)
         )
@@ -213,7 +256,12 @@ def read_media_asset(*, session: SessionDep, asset_id: uuid.UUID) -> RedirectRes
         statement = statement.where(
             col(AppEffect.slug).in_(settings.APP_LAUNCH_EFFECT_SLUGS)
         )
-    if session.exec(statement.limit(1)).first() is None:
+    if not any(
+        launch_effect_allowed(effect.slug)
+        and creative_effect_media_available(session, effect, category)
+        and public_effect_variant_available(effect, category, variant)
+        for effect, category, variant in session.exec(statement).all()
+    ):
         raise HTTPException(status_code=404, detail="Media asset not found")
     try:
         url = get_image_storage().create_object_read_url(
@@ -240,9 +288,15 @@ def read_effect(*, session: SessionDep, slug: str) -> EffectPublic:
     if effect is None or not launch_effect_allowed(effect.slug):
         raise HTTPException(status_code=404, detail="Effect not found")
     category = session.get(AppEffectCategory, effect.category_id)
-    if category is None or not category.is_enabled:
+    if (
+        category is None
+        or not category.is_enabled
+        or not creative_effect_media_available(session, effect, category)
+    ):
         raise HTTPException(status_code=404, detail="Effect not found")
-    variants = _variants_by_effect(session).get(effect.id, [])
+    variants = _sellable_variants(
+        effect, category, _variants_by_effect(session).get(effect.id, [])
+    )
     if not variants:
         raise HTTPException(status_code=404, detail="Effect not found")
     recommendation_ids = session.exec(

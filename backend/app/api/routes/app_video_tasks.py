@@ -22,6 +22,9 @@ from app.models import (
     AppVideoTask,
     AppVideoTaskCreate,
     AppVideoTaskPublic,
+    AppVideoTaskReport,
+    AppVideoTaskReportCreate,
+    AppVideoTaskReportPublic,
     AppVideoTasksPublic,
     Message,
 )
@@ -32,6 +35,8 @@ from app.services.coin_wallet import (
     refund_video_task,
 )
 from app.services.commercial_access import (
+    creative_effect_media_available,
+    creative_launch_variant_available,
     launch_effect_allowed,
     lock_commercial_user,
 )
@@ -51,7 +56,12 @@ from app.services.replicate_video import (
 )
 from app.services.storage import ImageStorageError, get_image_storage
 from app.services.video_generation import VideoTaskStatus
-from app.services.video_quota import build_video_quota, global_real_count, quota_counts
+from app.services.video_quota import (
+    build_video_quota,
+    global_active_real_count,
+    global_real_count,
+    quota_counts,
+)
 
 router = APIRouter(prefix="/app/video-tasks", tags=["app video tasks"])
 
@@ -82,6 +92,12 @@ TaskMode = Literal["standard", "advanced", "effect"]
 TaskExecution = Literal["minimax", "wan", "seedance", "local_demo"]
 
 
+def _task_report(session: SessionDep, task_id: uuid.UUID) -> AppVideoTaskReport | None:
+    return session.exec(
+        select(AppVideoTaskReport).where(AppVideoTaskReport.video_task_id == task_id)
+    ).first()
+
+
 def _serialize_video_task(
     *,
     session: SessionDep,
@@ -90,12 +106,30 @@ def _serialize_video_task(
     playback_url: str | None = None
     playback_url_expires_at: datetime | None = None
     now = datetime.now(UTC)
-    if task.status == "succeeded" and task.output_object_key and task.expires_at > now:
+    report = _task_report(session, task.id)
+    review_status = (
+        "pending"
+        if report and report.status == "open"
+        else "dismissed"
+        if report and report.status == "dismissed"
+        else "removed"
+        if report and report.status == "removed"
+        else task.delivery_review_status
+        if task.delivery_review_status != "approved"
+        else "available"
+    )
+    if (
+        review_status in {"available", "dismissed"}
+        and task.status == "succeeded"
+        and task.output_object_key
+        and task.expires_at > now
+    ):
         try:
             expires_in = max(
                 1,
                 min(
                     settings.R2_VIDEO_PLAYBACK_URL_EXPIRE_SECONDS,
+                    300,
                     int((task.expires_at - now).total_seconds()),
                 ),
             )
@@ -132,6 +166,12 @@ def _serialize_video_task(
         error=task.error,
         playback_url=playback_url,
         playback_url_expires_at=playback_url_expires_at,
+        content_review_status=cast(
+            Literal[
+                "available", "pending", "dismissed", "removed", "rejected", "expired"
+            ],
+            review_status,
+        ),
         coin_refunded_at=task.coin_refunded_at,
         created_at=task.created_at,
         completed_at=task.completed_at,
@@ -157,25 +197,46 @@ def _get_owned_uploads(
     session: SessionDep,
     current_app_user: CurrentAppUser,
     upload_ids: list[uuid.UUID],
+    effect_id: uuid.UUID | None = None,
 ) -> list[AppUpload]:
+    if len(set(upload_ids)) != len(upload_ids):
+        raise HTTPException(422, "Each input image must be distinct")
     uploads = list(
         session.exec(
-            select(AppUpload).where(
+            select(AppUpload)
+            .where(
                 col(AppUpload.id).in_(upload_ids),
                 AppUpload.app_user_id == current_app_user.id,
                 AppUpload.status == "active",
                 AppUpload.expires_at > datetime.now(UTC),
             )
+            .with_for_update()
         ).all()
     )
     uploads_by_id = {upload.id: upload for upload in uploads}
     try:
-        return [uploads_by_id[upload_id] for upload_id in upload_ids]
+        ordered = [uploads_by_id[upload_id] for upload_id in upload_ids]
     except KeyError as exc:
         raise HTTPException(
             status_code=400,
             detail="Every upload must exist, belong to the current user, and be active",
         ) from exc
+    if any(upload.review_status != "approved" for upload in ordered):
+        raise HTTPException(409, "Input image is awaiting content review")
+    if settings.ENVIRONMENT != "local" and any(
+        not upload.rights_confirmed for upload in ordered
+    ):
+        raise HTTPException(409, "Input image rights confirmation is missing")
+    if settings.ENVIRONMENT != "local" and any(
+        effect_id is None or upload.effect_id != effect_id for upload in ordered
+    ):
+        raise HTTPException(409, "Input image was not reviewed for this effect")
+    if any(
+        upload.effect_id is not None and upload.effect_id != effect_id
+        for upload in ordered
+    ):
+        raise HTTPException(409, "Input image belongs to another effect")
+    return ordered
 
 
 def _get_task_for_user(
@@ -316,6 +377,13 @@ async def create_video_task(
             or effect.publish_status != "published"
             or not effect.is_enabled
             or not launch_effect_allowed(effect.slug)
+            or not creative_effect_media_available(session, effect, category)
+            or not creative_launch_variant_available(
+                category,
+                input_image_count=effect.input_image_count,
+                duration_seconds=variant.duration_seconds,
+                coin_cost=variant.coin_cost,
+            )
             or not variant.is_enabled
             or variant.duration_seconds > settings.APP_EFFECT_MAX_DURATION_SECONDS
         ):
@@ -377,6 +445,7 @@ async def create_video_task(
         session=session,
         current_app_user=current_app_user,
         upload_ids=body.upload_ids,
+        effect_id=effect.id if effect else None,
     )
     session.connection().execute(
         text("SELECT pg_advisory_xact_lock(:lock_id)"),
@@ -431,6 +500,13 @@ async def create_video_task(
     elif active_count >= settings.APP_USER_MAX_CONCURRENT_VIDEO_TASKS:
         fallback_reason = "user_concurrent_quota"
     elif (
+        global_active_real_count(session=session)
+        >= settings.APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS
+    ):
+        # The budget lock covers this read and the reservation commit below,
+        # including concurrent requests handled by different API processes.
+        fallback_reason = "global_concurrent_quota"
+    elif (
         planned_execution_type == "wan"
         and wan_count >= settings.APP_WAN_DAILY_GLOBAL_SUBMISSIONS
     ):
@@ -469,6 +545,16 @@ async def create_video_task(
         next_attempt_at=now if is_demo else None,
         expires_at=now + timedelta(hours=settings.APP_MEDIA_RETENTION_HOURS),
     )
+    from app.services.operational_budget import reserve_cost
+
+    reserve_cost(
+        session,
+        key=f"video:{task.id}",
+        source="replicate" if not is_demo else "railway",
+        price_key=f"video:{model}:{resolved_duration}:720p:image-only",
+    )
+    from app.services.resource_limits import reserve_generation
+
     session.add(task)
     session.flush()
     if charged_coin_cost:
@@ -487,6 +573,7 @@ async def create_video_task(
             raise HTTPException(
                 status_code=409, detail="Insufficient coin balance"
             ) from exc
+    reserve_generation(model, resolved_duration)
     session.commit()
     session.refresh(task)
 
@@ -626,6 +713,41 @@ def read_video_task(
     )
 
 
+@router.post("/{task_id}/report", response_model=AppVideoTaskReportPublic)
+def report_video_task(
+    *,
+    session: SessionDep,
+    current_app_user: CurrentAppUser,
+    task_id: uuid.UUID,
+    body: AppVideoTaskReportCreate,
+) -> AppVideoTaskReportPublic:
+    _get_task_for_user(
+        session=session, current_app_user=current_app_user, task_id=task_id
+    )
+    task = _lock_video_task(session, task_id)
+    if (
+        task.deleted_at is not None
+        or task.status != "succeeded"
+        or not task.output_object_key
+        or task.delivery_review_status != "approved"
+        or task.expires_at <= datetime.now(UTC)
+    ):
+        raise HTTPException(409, "Only an available video can be reported")
+    existing = _task_report(session, task_id)
+    if existing is not None:
+        return AppVideoTaskReportPublic.model_validate(existing)
+    report = AppVideoTaskReport(
+        video_task_id=task_id,
+        reporter_app_user_id=current_app_user.id,
+        reason=body.reason,
+        details=body.details.strip() or None if body.details else None,
+    )
+    session.add(report)
+    session.commit()
+    session.refresh(report)
+    return AppVideoTaskReportPublic.model_validate(report)
+
+
 @router.get("/{task_id}/download", response_class=StreamingResponse)
 def download_video_task(
     *, session: SessionDep, current_app_user: CurrentAppUser, task_id: uuid.UUID
@@ -641,6 +763,11 @@ def download_video_task(
         raise HTTPException(410, "Video has expired / 作品已过期")
     if task.status != "succeeded" or not task.output_object_key:
         raise HTTPException(409, "Video is not ready for download")
+    if task.delivery_review_status != "approved":
+        raise HTTPException(409, "Video is awaiting content review")
+    report = _task_report(session, task.id)
+    if report and report.status in {"open", "removed"}:
+        raise HTTPException(409, "Video is unavailable during content review")
     try:
         video = get_image_storage().open_video(task.output_object_key)
     except ImageStorageError as exc:
@@ -670,6 +797,11 @@ def delete_video_task(
     )
     if task.status not in {"succeeded", "failed", "canceled", "expired"}:
         raise HTTPException(status_code=409, detail="Active task cannot be deleted")
+    if task.delivery_review_status == "pending":
+        raise HTTPException(status_code=409, detail="Video is awaiting content review")
+    report = _task_report(session, task.id)
+    if report and report.status == "open":
+        raise HTTPException(status_code=409, detail="Reported video is under review")
     if task.output_object_key:
         try:
             get_image_storage().delete_object(task.output_object_key)

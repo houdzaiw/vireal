@@ -68,6 +68,9 @@ keep-runtime-typing = true
 
 [tool.coverage.run]
 source = ["app"]
+# Schema checks load Alembic revision modules; historical one-shot DDL is not
+# application runtime coverage and is verified by migration/integration checks.
+omit = ["app/alembic/versions/*"]
 dynamic_context = "test_function"
 
 [tool.coverage.report]

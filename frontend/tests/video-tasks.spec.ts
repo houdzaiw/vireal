@@ -38,6 +38,7 @@ function task(overrides: Record<string, unknown> = {}) {
     provider: "replicate",
     provider_task_id: null,
     status: "submission_unknown",
+    delivery_review_status: "approved",
     duration: 5,
     coin_cost_snapshot: 12,
     coin_refunded_at: null,
@@ -164,6 +165,79 @@ test("reconciliation retries reuse the idempotency key and never create a genera
   expect(generationCalls).toBe(0)
 })
 
+for (const decision of ["approve", "reject"] as const) {
+  test(`pending output requires private preview and recorded ${decision} decision`, async ({
+    page,
+  }) => {
+    await mockAdmin(page)
+    const pending = task({
+      status: "succeeded",
+      delivery_review_status: "pending",
+    })
+    await page.route("**/api/v1/admin/app/video-tasks?**", (route) =>
+      route.fulfill({ json: { data: [pending], count: 1 } }),
+    )
+    await page.route(`**/api/v1/admin/app/video-tasks/${taskId}`, (route) =>
+      route.fulfill({ json: pending }),
+    )
+    let previews = 0
+    await page.route(
+      `**/api/v1/admin/app/video-tasks/${taskId}/review-video`,
+      (route) => {
+        expect(route.request().headers().authorization).toBe(
+          "Bearer qa-admin-token",
+        )
+        previews++
+        return route.fulfill({
+          contentType: "video/mp4",
+          body: Buffer.from("synthetic review preview"),
+        })
+      },
+    )
+    let decisions = 0
+    await page.route(
+      `**/api/v1/admin/app/video-tasks/${taskId}/content-review`,
+      (route) => {
+        const body = route.request().postDataJSON()
+        expect(body).toMatchObject({
+          decision,
+          reason: "Reviewed the synthetic output against policy",
+        })
+        expect(body.idempotency_key).toBeTruthy()
+        expect(body).not.toHaveProperty("delta")
+        expect(route.request().headers().authorization).toBe(
+          "Bearer qa-admin-token",
+        )
+        decisions++
+        return route.fulfill({
+          json: task({
+            delivery_review_status:
+              decision === "approve" ? "approved" : "rejected",
+          }),
+        })
+      },
+    )
+    await page.goto("/video-tasks")
+    await page.getByRole("button", { name: /dance-1/ }).click()
+    const action = page.getByRole("button", {
+      name: decision === "approve" ? "批准交付" : "拒绝并退点",
+    })
+    await expect(action).toBeDisabled()
+    await page
+      .getByLabel("操作原因（至少 5 字）")
+      .fill("Reviewed the synthetic output against policy")
+    await page.getByRole("button", { name: "加载私有预览" }).click()
+    await expect(page.getByLabel("待审核作品预览")).toBeVisible()
+    await expect(action).toBeDisabled()
+    await page
+      .getByRole("checkbox", { name: "我已核查此视频并记录审核原因。" })
+      .check()
+    await action.click()
+    await expect.poll(() => previews).toBe(1)
+    await expect.poll(() => decisions).toBe(1)
+  })
+}
+
 test("non-superuser cannot open task operations", async ({ page }) => {
   await mockAdmin(page, false)
   await page.goto("/video-tasks")
@@ -171,4 +245,85 @@ test("non-superuser cannot open task operations", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "按原扣币记录结案" }),
   ).toHaveCount(0)
+})
+
+test("source image review requires private preview and explicit decision", async ({
+  page,
+}) => {
+  await mockAdmin(page)
+  const upload = {
+    id: "00000000-0000-4000-8000-000000000003",
+    app_user_id: userId,
+    effect_id: "00000000-0000-4000-8000-000000000004",
+    effect_slug: "anime-comedy",
+    effect_title: "动漫搞笑换图",
+    category_slug: "anime",
+    content_type: "image/png",
+    size: 1024,
+    rights_confirmed: true,
+    status: "active",
+    review_status: "pending",
+    created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 3600000).toISOString(),
+    reviewed_at: null,
+    reviewed_by_admin_id: null,
+    review_note: null,
+  }
+  await page.route("**/api/v1/admin/app/uploads?**", (route) =>
+    route.fulfill({ json: { data: [upload], count: 1 } }),
+  )
+  let previews = 0
+  await page.route(
+    `**/api/v1/admin/app/uploads/${upload.id}/review-image`,
+    async (route) => {
+      previews++
+      await route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      })
+    },
+  )
+  const decisions: string[] = []
+  await page.route(
+    `**/api/v1/admin/app/uploads/${upload.id}/content-review`,
+    async (route) => {
+      const body = route.request().postDataJSON()
+      expect(body.reason).toBe("Reviewed synthetic image")
+      expect(body.idempotency_key).toBeTruthy()
+      expect(body.review_checks).toEqual([
+        "usage_rights",
+        "effect_scope",
+        "content_safety",
+      ])
+      decisions.push(body.decision)
+      await route.fulfill({
+        json: {
+          ...upload,
+          review_status: body.decision === "approve" ? "approved" : "rejected",
+        },
+      })
+    },
+  )
+  await page.goto("/upload-reviews")
+  await page.getByRole("button", { name: /动漫搞笑换图.*image\/png/ }).click()
+  await expect(page.getByText(/anime \/ 动漫搞笑换图/)).toBeVisible()
+  const approve = page.getByRole("button", { name: "批准素材" })
+  await expect(approve).toBeDisabled()
+  await page
+    .getByLabel("审核原因（至少 5 字）")
+    .fill("Reviewed synthetic image")
+  await page.getByLabel(/我已查看原图/).check()
+  await expect(approve).toBeDisabled()
+  await page.getByRole("button", { name: "加载私有预览" }).click()
+  await expect(page.getByAltText("待审核用户源照片")).toBeVisible()
+  await page.getByLabel(/已核对用户的素材使用权声明/).check()
+  await page.getByLabel(/素材符合本次预期用途/).check()
+  await expect(approve).toBeDisabled()
+  await page.getByLabel(/未发现色情露骨/).check()
+  await approve.click()
+  await expect.poll(() => previews).toBe(1)
+  await expect.poll(() => decisions).toEqual(["approve"])
 })

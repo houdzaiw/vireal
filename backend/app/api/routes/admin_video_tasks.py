@@ -6,9 +6,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, func, or_
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import Field, SQLModel, col, select
+from starlette.background import BackgroundTask
 
 from app import crud
 from app.api.deps import (
@@ -25,6 +27,7 @@ from app.models import (
     User,
 )
 from app.services.coin_wallet import refund_video_task
+from app.services.storage import ImageStorageError, get_image_storage
 from app.services.video_task_reconciliation import (
     PROVIDER_ACTIVE_STATUSES,
     VideoTaskStateError,
@@ -51,6 +54,7 @@ class AdminVideoTaskPublic(SQLModel):
     provider: str
     provider_task_id: str | None
     status: str
+    delivery_review_status: str
     duration: int
     coin_cost_snapshot: int | None
     coin_refunded_at: datetime | None
@@ -83,9 +87,14 @@ class AdminVideoTaskResolve(AdminVideoTaskAction):
     provider_confirmed: Literal[True]
 
 
+class AdminVideoTaskContentReview(AdminVideoTaskAction):
+    decision: Literal["approve", "reject"]
+
+
 def _review_filter() -> ColumnElement[bool]:
     now = datetime.now(UTC)
     return or_(
+        col(AppVideoTask.delivery_review_status) == "pending",
         col(AppVideoTask.status) == "submission_unknown",
         and_(
             col(AppVideoTask.status) == "saving",
@@ -208,6 +217,115 @@ def read_video_tasks(
 @router.get("/{task_id}", response_model=AdminVideoTaskPublic)
 def read_video_task(session: SessionDep, task_id: uuid.UUID) -> AdminVideoTaskPublic:
     return _serialize(session, _get_task(session, task_id))
+
+
+@router.get("/{task_id}/review-video", response_class=StreamingResponse)
+def read_video_for_review(
+    session: SessionDep,
+    task_id: uuid.UUID,
+    current_admin: User = Depends(get_current_active_superuser),
+) -> StreamingResponse:
+    task = session.get(AppVideoTask, task_id)
+    if task is None:
+        raise HTTPException(404, "Video task not found")
+    if (
+        task.status != "succeeded"
+        or task.delivery_review_status != "pending"
+        or not task.output_object_key
+        or task.expires_at <= datetime.now(UTC)
+    ):
+        raise HTTPException(409, "Video is not awaiting content review")
+    try:
+        video = get_image_storage().open_video(task.output_object_key)
+    except ImageStorageError as exc:
+        raise HTTPException(exc.status_code, exc.detail) from exc
+    try:
+        crud.create_app_admin_operation_log(
+            session=session,
+            admin_user=current_admin,
+            action="video_task.review_video_opened",
+            target_type="video_task",
+            target_id=task.id,
+            summary="Private output video preview opened",
+        )
+    except Exception:
+        video.close()
+        raise
+    return StreamingResponse(
+        video.chunks,
+        media_type="video/mp4",
+        headers={
+            "Content-Length": str(video.size),
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+        background=BackgroundTask(video.close),
+    )
+
+
+@router.post("/{task_id}/content-review", response_model=AdminVideoTaskPublic)
+def review_video_delivery(
+    session: SessionDep,
+    task_id: uuid.UUID,
+    body: AdminVideoTaskContentReview,
+    current_admin: User = Depends(get_current_active_superuser),
+) -> AdminVideoTaskPublic:
+    task = _get_task(session, task_id)
+    if _duplicate(session, task_id, "video_task.content_review", body):
+        return _serialize(session, task)
+    if (
+        task.status != "succeeded"
+        or task.delivery_review_status != "pending"
+        or not task.output_object_key
+        or task.expires_at <= datetime.now(UTC)
+    ):
+        raise HTTPException(409, "Video is not awaiting content review")
+    now = datetime.now(UTC)
+    if body.decision == "reject":
+        debit = session.exec(
+            select(AppCoinLedger).where(
+                AppCoinLedger.task_id == task.id,
+                AppCoinLedger.entry_type == "generation_debit",
+            )
+        ).first()
+        if task.coin_cost_snapshot and (
+            debit is None or debit.delta != -task.coin_cost_snapshot
+        ):
+            raise HTTPException(
+                409, "Original task debit must be verified before refund"
+            )
+        try:
+            get_image_storage().delete_object(task.output_object_key)
+        except ImageStorageError as exc:
+            raise HTTPException(exc.status_code, exc.detail) from exc
+        refund_video_task(
+            session=session, task=task, reason="作品未通过内容审核，金币退回"
+        )
+        task.output_object_key = None
+        task.provider_output_url = None
+        task.status = "failed"
+        task.error = "作品未通过内容审核"
+        task.delivery_review_status = "rejected"
+    else:
+        preview = session.exec(
+            select(AppAdminOperationLog.id).where(
+                AppAdminOperationLog.admin_user_id == current_admin.id,
+                AppAdminOperationLog.target_type == "video_task",
+                AppAdminOperationLog.target_id == task.id,
+                AppAdminOperationLog.action == "video_task.review_video_opened",
+                col(AppAdminOperationLog.created_at) >= now - timedelta(minutes=15),
+            )
+        ).first()
+        if preview is None:
+            raise HTTPException(409, "Open the private video before approval")
+        task.delivery_review_status = "approved"
+    task.delivery_reviewed_at = now
+    task.delivery_reviewed_by_admin_id = current_admin.id
+    task.delivery_review_note = body.reason.strip()
+    task.updated_at = now
+    session.add(task)
+    _audit(session, current_admin, task, "video_task.content_review", body)
+    return _serialize(session, task)
 
 
 @router.post("/{task_id}/reconcile", response_model=AdminVideoTaskPublic)

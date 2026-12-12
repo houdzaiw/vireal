@@ -253,6 +253,61 @@ class AppUserProfileUpdate(SQLModel):
     avatar_url: str | None = Field(default=None, max_length=2048)
 
 
+class AppAccountDeletionRequest(SQLModel, table=True):
+    """A user initiated request; completion is a separate, audited operation."""
+
+    __tablename__ = "app_account_deletion_request"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    # Keep the request receipt after the user row is removed, without retaining
+    # an account identifier in the receipt indefinitely.
+    app_user_id: uuid.UUID | None = Field(
+        default=None,
+        foreign_key="app_user.id",
+        ondelete="SET NULL",
+        unique=True,
+        index=True,
+    )
+    status: str = Field(default="requested", max_length=20, index=True)
+    retention_notice: str = Field(sa_type=Text)
+    requested_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    due_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
+    completed_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+
+
+class AppAccountDeletionConfirmation(SQLModel):
+    model_config = SQLModelConfig(extra="forbid")
+    confirm: Literal[True]
+
+
+class AppAccountDeletionRequestPublic(SQLModel):
+    id: uuid.UUID
+    status: Literal["requested", "processing", "completed"]
+    retention_notice: str
+    requested_at: datetime
+    due_at: datetime
+    completed_at: datetime | None = None
+
+
+class AppAccountDeletionPolicyPublic(SQLModel):
+    processing_days: int
+    retention_notice: str
+
+
+class AppAccountDeletionRequestAdminPublic(AppAccountDeletionRequestPublic):
+    app_user_id: uuid.UUID | None
+
+
+class AppAccountDeletionRequestsPublic(SQLModel):
+    data: list[AppAccountDeletionRequestAdminPublic]
+    count: int
+
+
 class AppUpload(SQLModel, table=True):
     __tablename__ = "app_upload"
 
@@ -260,11 +315,25 @@ class AppUpload(SQLModel, table=True):
     app_user_id: uuid.UUID = Field(
         foreign_key="app_user.id", nullable=False, ondelete="CASCADE", index=True
     )
+    effect_id: uuid.UUID | None = Field(
+        default=None, foreign_key="app_effect.id", ondelete="SET NULL", index=True
+    )
     url: str
     object_key: str = Field(max_length=2048)
     content_type: str = Field(max_length=100)
     size: int
+    rights_confirmed: bool = Field(default=False)
     status: str = Field(default="active", max_length=20, index=True)
+    # Existing uploads remain approved; hosted uploads require a new review.
+    review_status: str = Field(default="approved", max_length=20, index=True)
+    reviewed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    reviewed_by_admin_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    review_note: str | None = Field(default=None, max_length=500)
     created_at: datetime | None = Field(
         default_factory=get_datetime_utc,
         sa_type=DateTime(timezone=True),  # type: ignore
@@ -276,10 +345,12 @@ class AppUpload(SQLModel, table=True):
 
 class AppUploadPublic(SQLModel):
     id: uuid.UUID
+    effect_id: uuid.UUID | None = None
     url: str
     content_type: str
     size: int
     expires_at: datetime
+    review_status: Literal["approved", "pending", "rejected", "expired"] = "approved"
 
 
 class AppVideoTask(SQLModel, table=True):
@@ -327,6 +398,16 @@ class AppVideoTask(SQLModel, table=True):
     seed: int
     provider_output_url: str | None = Field(default=None, sa_type=Text)
     output_object_key: str | None = Field(default=None, max_length=2048)
+    # Historical delivered tasks remain approved; new Worker outputs enter review.
+    delivery_review_status: str = Field(default="approved", max_length=20, index=True)
+    delivery_reviewed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    delivery_reviewed_by_admin_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    delivery_review_note: str | None = Field(default=None, max_length=500)
     error: str | None = Field(default=None, sa_type=Text)
     metrics_json: str | None = Field(default=None, sa_type=Text)
     submission_attempted_at: datetime | None = Field(
@@ -407,6 +488,51 @@ class AppVideoTaskWebhookEvent(SQLModel, table=True):
     video_task: AppVideoTask | None = Relationship(back_populates="webhook_events")
 
 
+class AppVideoTaskReport(SQLModel, table=True):
+    __tablename__ = "app_video_task_report"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    video_task_id: uuid.UUID = Field(
+        foreign_key="app_video_task.id",
+        nullable=False,
+        ondelete="CASCADE",
+        unique=True,
+        index=True,
+    )
+    reporter_app_user_id: uuid.UUID = Field(
+        foreign_key="app_user.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    reason: str = Field(max_length=40)
+    details: str | None = Field(default=None, max_length=500)
+    status: str = Field(default="open", max_length=20, index=True)
+    resolution_note: str | None = Field(default=None, max_length=500)
+    reviewed_by_admin_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    resolved_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+
+
+class AppVideoTaskReportCreate(SQLModel):
+    reason: Literal["unsafe", "identity", "copyright", "other"]
+    details: str | None = Field(default=None, max_length=500)
+
+
+class AppVideoTaskReportPublic(SQLModel):
+    id: uuid.UUID
+    video_task_id: uuid.UUID
+    reason: str
+    status: Literal["open", "dismissed", "removed"]
+    created_at: datetime
+    resolved_at: datetime | None = None
+
+
 class AppVideoTaskCreate(SQLModel):
     template_id: Literal["dance"] | None = None
     effect_id: uuid.UUID | None = None
@@ -474,6 +600,9 @@ class AppVideoTaskPublic(SQLModel):
     error: str | None = None
     playback_url: str | None = None
     playback_url_expires_at: datetime | None = None
+    content_review_status: Literal[
+        "available", "pending", "dismissed", "removed", "rejected", "expired"
+    ] = "available"
     coin_refunded_at: datetime | None = None
     created_at: datetime | None = None
     completed_at: datetime | None = None
@@ -1358,3 +1487,17 @@ class TokenPayload(SQLModel):
 class NewPassword(SQLModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
+
+
+# Register additive operational tables with Alembic/SQLModel metadata.
+from app.models_operations import (  # noqa: E402, F401
+    AppBudgetWindow,
+    AppCostObservation,
+    AppCostReservation,
+    AppOperationalAlert,
+)
+from app.models_resources import (  # noqa: E402, F401
+    AppMediaReadGrant,
+    AppResourceAttempt,
+    AppResourcePolicy,
+)
