@@ -35,6 +35,18 @@ struct AppSession: Decodable, Sendable {
     let internalGenerationAllowed: Bool?
     let generationAcceptanceReadAllowed: Bool?
 }
+struct AccountDeletionPolicy: Decodable, Sendable {
+    let processingDays: Int
+    let retentionNotice: String
+}
+struct AccountDeletionRequest: Decodable, Sendable {
+    let id: String
+    let status: String
+    let retentionNotice: String
+    let requestedAt: Date
+    let dueAt: Date
+    let completedAt: Date?
+}
 struct Wallet: Decodable, Sendable {
     let balance: Int
     let dailyRemaining: Int

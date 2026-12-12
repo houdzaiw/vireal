@@ -157,6 +157,10 @@ class Settings(BaseSettings):
     PAYPAL_REQUEST_TIMEOUT_SECONDS: float = 20.0
     PAYPAL_RECONCILE_INTERVAL_SECONDS: float = 60.0
     APP_SUPPORT_EMAIL: EmailStr = "li522903183@gmail.com"
+    # Set both only after the operator approves a fulfillable deletion timeline
+    # and the legally required payment/record retention disclosure.
+    APP_ACCOUNT_DELETION_DAYS: int | None = Field(default=None, ge=1)
+    APP_ACCOUNT_DELETION_RETENTION_NOTICE: str | None = None
     # Release gate only: retain longer variants and historical task snapshots.
     APP_EFFECT_MAX_DURATION_SECONDS: Literal[5, 10, 15] = 10
     # Preserve compatibility in development; disable the unpriced legacy

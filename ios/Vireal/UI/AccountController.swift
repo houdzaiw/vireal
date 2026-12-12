@@ -34,6 +34,12 @@ import SafariServices
             })
             stack.addArrangedSubview(Theme.button("修改昵称", primary: false, id: "account.rename") { [weak self] in self?.rename() })
             stack.addArrangedSubview(Theme.button("退出当前账户", primary: false, id: "account.logout") { [weak self] in self?.logout() })
+            stack.addArrangedSubview(Theme.button("删除账户与个人数据", primary: false, id: "account.delete") { [weak self] in
+                guard let self else { return }
+                let destination = AccountDeletionController(state: state)
+                destination.hidesBottomBarWhenPushed = true
+                navigationController?.pushViewController(destination, animated: true)
+            })
         } else {
             add("每一面，都属于你。", style: .title1)
             stack.addArrangedSubview(Theme.button("登录 Vireal", id: "account.login") { [weak self] in
@@ -95,6 +101,58 @@ import SafariServices
                 if let warning = await state.signOut() { showError(ClientError.backend(503, warning)) }
                 try? await state.refreshPublicAvailability()
             }
+        }
+    }
+}
+
+@MainActor final class AccountDeletionController: StackController {
+    private let state: AppState
+    init(state: AppState) { self.state = state; super.init(nibName: nil, bundle: nil) }
+    required init?(coder: NSCoder) { fatalError("Programmatic UI") }
+    override func viewDidLoad() {
+        super.viewDidLoad(); title = "删除账户"
+        busy(true)
+        work = Task { [weak self] in
+            guard let self else { return }; defer { busy(false) }
+            do {
+                if let request = try await state.api.accountDeletionRequest() {
+                    show(request: request)
+                } else {
+                    show(policy: try await state.api.accountDeletionPolicy())
+                }
+            } catch { showError(error, state: state) }
+        }
+    }
+    private func show(policy: AccountDeletionPolicy) {
+        clear()
+        add("申请删除账户与个人数据", style: .title2)
+        add("提交后将停止新的充值、照片上传、内容发布和视频生成；已经产生的订单和退款仍会继续处理。")
+        add("预计在 \(policy.processingDays) 天内完成删除。完成后会向你确认；申请回执不代表账户已删除。")
+        add("需要保留的信息", style: .headline)
+        add(policy.retentionNotice, color: Theme.muted)
+        stack.addArrangedSubview(Theme.button("确认申请删除账户", id: "account.delete.confirm") { [weak self] in
+            self?.confirm(title: "申请删除整个账户？", message: "提交后将暂停新的交易和生成。账户及个人数据会按上述时限处理。", destructive: true) { [weak self] in
+                self?.submit()
+            }
+        })
+    }
+    private func show(request: AccountDeletionRequest) {
+        clear()
+        add(request.status == "completed" ? "账户删除已完成" : "删除申请已提交，尚未完成删除", style: .title2)
+        add("申请时间：\(request.requestedAt.formatted(date: .abbreviated, time: .shortened))")
+        add("预计完成：\(request.dueAt.formatted(date: .abbreviated, time: .shortened))")
+        add("需要保留的信息", style: .headline)
+        add(request.retentionNotice, color: Theme.muted)
+    }
+    private func submit() {
+        busy(true)
+        work = Task { [weak self] in
+            guard let self else { return }; defer { busy(false) }
+            do {
+                let request = try await state.api.requestAccountDeletion()
+                show(request: request)
+                try? await state.refreshAccount()
+            } catch { showError(error, state: state) }
         }
     }
 }

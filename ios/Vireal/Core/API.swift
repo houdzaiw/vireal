@@ -7,7 +7,8 @@ struct APILog {
         let path = String(path.prefix(while: { $0 != "?" }))
         switch path {
         case "effect-catalog", "paypal/config", "auth/session", "auth/logout", "wallet",
-             "uploads/images", "video-tasks", "users/me":
+             "uploads/images", "video-tasks", "users/me", "users/me/deletion-policy",
+             "users/me/deletion-request":
             return "/api/v1/app/" + path
         default:
             if path.hasPrefix("video-tasks/"), path.dropFirst("video-tasks/".count).split(separator: "/").count == 1 {
@@ -67,6 +68,9 @@ struct APILog {
     func deleteTask(id: String) async throws
     func logout() async throws
     func rename(_ nickname: String) async throws -> AppUser
+    func accountDeletionPolicy() async throws -> AccountDeletionPolicy
+    func accountDeletionRequest() async throws -> AccountDeletionRequest?
+    func requestAccountDeletion() async throws -> AccountDeletionRequest
     func publicURL(_ path: String?) -> URL?
 }
 
@@ -196,6 +200,19 @@ final class APIRedirectPolicy: NSObject, URLSessionTaskDelegate, Sendable {
     func rename(_ nickname: String) async throws -> AppUser {
         struct Body: Encodable { let nickname: String }
         return try JSONCoding.decoder().decode(AppUser.self, from: await data("users/me", method: "PATCH", body: JSONCoding.encoder().encode(Body(nickname: nickname))))
+    }
+    func accountDeletionPolicy() async throws -> AccountDeletionPolicy {
+        try await get("users/me/deletion-policy")
+    }
+    func accountDeletionRequest() async throws -> AccountDeletionRequest? {
+        do { return try await get("users/me/deletion-request") }
+        catch ClientError.backend(404, _) { return nil }
+    }
+    func requestAccountDeletion() async throws -> AccountDeletionRequest {
+        struct Body: Encodable { let confirm: Bool }
+        let body = try JSONCoding.encoder().encode(Body(confirm: true))
+        return try JSONCoding.decoder().decode(AccountDeletionRequest.self,
+            from: await data("users/me/deletion-request", method: "POST", body: body))
     }
     func download(id: String) async throws -> URL {
         let owner = auth.sessionID

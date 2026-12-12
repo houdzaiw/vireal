@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.db import engine, init_db
 from app.main import app
 from app.models import (
+    AppAccountDeletionRequest,
     AppAdminOperationLog,
     AppCoinAccount,
     AppCoinLedger,
@@ -114,6 +115,8 @@ def db() -> Generator[Session]:
         statement = delete(AppUserSession)
         session.execute(statement)
         statement = delete(AppUserIdentity)
+        session.execute(statement)
+        statement = delete(AppAccountDeletionRequest)
         session.execute(statement)
         statement = delete(AppUser)
         session.execute(statement)

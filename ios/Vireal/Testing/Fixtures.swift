@@ -19,6 +19,7 @@ import Foundation
     private var credits = 128
     private var records: [VideoTask] = []
     private var requests: [String: VideoTask] = [:]
+    private var deletion: AccountDeletionRequest?
     var submissionFailure: Error?
     private(set) var submittedKeys: [String] = []
     private let effect = Effect(id: "22222222-2222-4222-8222-222222222222", slug: "dance-1", titleZh: "随光起舞", description: "本地界面测试效果，不连接服务器。", inputImageCount: 1, posterUrl: nil, previewVideoUrl: nil, variants: [Variant(id: "33333333-3333-4333-8333-333333333333", durationSeconds: 5, coinCost: 28, isDefault: true)])
@@ -49,6 +50,19 @@ import Foundation
     func deleteTask(id: String) async throws { records.removeAll { $0.id == id } }
     func logout() async throws { }
     func rename(_ nickname: String) async throws -> AppUser { self.nickname = nickname; return currentUser() }
+    func accountDeletionPolicy() async throws -> AccountDeletionPolicy {
+        .init(processingDays: 14, retentionNotice: "依法需要留存的支付凭证将在法定期限内保留。")
+    }
+    func accountDeletionRequest() async throws -> AccountDeletionRequest? { deletion }
+    func requestAccountDeletion() async throws -> AccountDeletionRequest {
+        if let deletion { return deletion }
+        let now = Date()
+        let request = AccountDeletionRequest(id: UUID().uuidString, status: "requested",
+            retentionNotice: "依法需要留存的支付凭证将在法定期限内保留。",
+            requestedAt: now, dueAt: now.addingTimeInterval(14 * 86400), completedAt: nil)
+        deletion = request
+        return request
+    }
     func publicURL(_ path: String?) -> URL? { nil }
 }
 #endif

@@ -1,12 +1,24 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from sqlmodel import select
 
 from app import crud
 from app.api.deps import CurrentAppUser, SessionDep
-from app.models import AppUserIdentity, AppUserProfileUpdate, AppUserWithIdentityPublic
+from app.models import (
+    AppAccountDeletionConfirmation,
+    AppAccountDeletionPolicyPublic,
+    AppAccountDeletionRequestPublic,
+    AppUserIdentity,
+    AppUserProfileUpdate,
+    AppUserWithIdentityPublic,
+)
+from app.services.account_deletion import (
+    create_deletion_request,
+    deletion_policy,
+    get_deletion_request,
+)
 from app.services.app_identity import serialize_app_user
 
 router = APIRouter(prefix="/app/users", tags=["app users"])
@@ -55,3 +67,41 @@ def update_app_user_me(
         updated_user,
         _identity_for_user(session=session, app_user_id=updated_user.id),
     )
+
+
+@router.get("/me/deletion-request", response_model=AppAccountDeletionRequestPublic)
+def read_my_deletion_request(
+    session: SessionDep,
+    current_app_user: CurrentAppUser,
+    response: Response,
+) -> AppAccountDeletionRequestPublic:
+    response.headers["Cache-Control"] = "private, no-store"
+    request = get_deletion_request(session, current_app_user.id)
+    if request is None:
+        raise HTTPException(404, "Account deletion request not found")
+    return AppAccountDeletionRequestPublic.model_validate(request)
+
+
+@router.get("/me/deletion-policy", response_model=AppAccountDeletionPolicyPublic)
+def read_account_deletion_policy(
+    _current_app_user: CurrentAppUser,
+    response: Response,
+) -> AppAccountDeletionPolicyPublic:
+    response.headers["Cache-Control"] = "private, no-store"
+    return deletion_policy()
+
+
+@router.post("/me/deletion-request", response_model=AppAccountDeletionRequestPublic)
+def request_my_account_deletion(
+    *,
+    session: SessionDep,
+    current_app_user: CurrentAppUser,
+    response: Response,
+    confirmation: AppAccountDeletionConfirmation,
+) -> AppAccountDeletionRequestPublic:
+    """Record an explicit request; never report cleanup as already complete."""
+    if confirmation.confirm is not True:
+        raise HTTPException(400, "Explicit confirmation is required")
+    response.headers["Cache-Control"] = "private, no-store"
+    request = create_deletion_request(session, current_app_user)
+    return AppAccountDeletionRequestPublic.model_validate(request)

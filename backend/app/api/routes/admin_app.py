@@ -16,6 +16,9 @@ from app.api.routes.app_contents import serialize_app_content
 from app.core.config import settings
 from app.models import (
     AdminAppWalletPublic,
+    AppAccountDeletionRequest,
+    AppAccountDeletionRequestAdminPublic,
+    AppAccountDeletionRequestsPublic,
     AppAdminOperationLog,
     AppAdminOperationLogPublic,
     AppAdminOperationLogsPublic,
@@ -63,6 +66,39 @@ router = APIRouter(
         Depends(get_current_active_superuser),
     ],
 )
+
+
+@router.get(
+    "/account-deletion-requests", response_model=AppAccountDeletionRequestsPublic
+)
+def read_account_deletion_requests(
+    session: SessionDep,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    status: Literal["requested", "processing", "completed"] | None = None,
+) -> AppAccountDeletionRequestsPublic:
+    """Expose the manual fulfillment queue only to the protected admin API."""
+    filters = [AppAccountDeletionRequest.status == status] if status else []
+    count = session.exec(
+        select(func.count()).select_from(AppAccountDeletionRequest).where(*filters)
+    ).one()
+    requests = session.exec(
+        select(AppAccountDeletionRequest)
+        .where(*filters)
+        .order_by(
+            col(AppAccountDeletionRequest.requested_at),
+            col(AppAccountDeletionRequest.id),
+        )
+        .offset(skip)
+        .limit(limit)
+    ).all()
+    return AppAccountDeletionRequestsPublic(
+        data=[
+            AppAccountDeletionRequestAdminPublic.model_validate(request)
+            for request in requests
+        ],
+        count=count,
+    )
 
 
 @router.post(

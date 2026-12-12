@@ -51,6 +51,28 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         catch { XCTAssertFalse((error as? ClientError)?.isAuthenticationFailure ?? true) }
         XCTAssertEqual(StubProtocol.state.withLock { $0.requests.count }, 1)
     }
+    func testAccountDeletionRequiresExplicitPostAndKeepsRequestPending() async throws {
+        let receipt = #"{"id":"request-1","status":"requested","retention_notice":"Payment records may be retained.","requested_at":"2026-12-12T00:00:00Z","due_at":"2026-12-26T00:00:00Z","completed_at":null}"#
+        let api = try await api(replies: [
+            (404, #"{"detail":"Account deletion request not found"}"#),
+            (200, #"{"processing_days":14,"retention_notice":"Payment records may be retained."}"#),
+            (200, receipt),
+        ])
+        let previous = try await api.accountDeletionRequest()
+        XCTAssertNil(previous)
+        let policy = try await api.accountDeletionPolicy()
+        XCTAssertEqual(policy.processingDays, 14)
+        let request = try await api.requestAccountDeletion()
+        XCTAssertEqual(request.status, "requested")
+        XCTAssertNil(request.completedAt)
+        let sent = StubProtocol.state.withLock { $0.requests }
+        XCTAssertEqual(sent.map { $0.httpMethod }, ["GET", "GET", "POST"])
+        XCTAssertTrue(sent[2].url?.path.hasSuffix("/users/me/deletion-request") == true)
+        if let body = sent[2].httpBody {
+            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            XCTAssertEqual(fields["confirm"] as? Bool, true)
+        }
+    }
     func testCredentialRefreshRetriesWithSameBodyAndIdempotencyKey() async throws {
         let result = #"{"id":"task-1","status":"pending","effect_title":null,"duration":5,"expires_at":"2027-01-01T00:00:00Z"}"#
         let api = try await api(replies: [(403, #"{"detail":"Could not validate app credentials"}"#), (202, result)])

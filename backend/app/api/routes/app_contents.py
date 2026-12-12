@@ -13,6 +13,7 @@ from app.models import (
     AppContentPublic,
     AppContentsPublic,
 )
+from app.services.account_deletion import get_deletion_request
 from app.services.storage import is_supported_uploaded_image_url
 
 router = APIRouter(prefix="/app/contents", tags=["app contents"])
@@ -63,6 +64,8 @@ def create_content(
     """
     Publish a text/image post. It is visible immediately after commit.
     """
+    if get_deletion_request(session, current_app_user.id) is not None:
+        raise HTTPException(409, "Account deletion is pending")
     normalized_content = _normalize_content_input(content_in)
     content = crud.create_app_content(
         session=session, app_user=current_app_user, content_in=normalized_content

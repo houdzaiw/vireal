@@ -253,6 +253,61 @@ class AppUserProfileUpdate(SQLModel):
     avatar_url: str | None = Field(default=None, max_length=2048)
 
 
+class AppAccountDeletionRequest(SQLModel, table=True):
+    """A user initiated request; completion is a separate, audited operation."""
+
+    __tablename__ = "app_account_deletion_request"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    # Keep the request receipt after the user row is removed, without retaining
+    # an account identifier in the receipt indefinitely.
+    app_user_id: uuid.UUID | None = Field(
+        default=None,
+        foreign_key="app_user.id",
+        ondelete="SET NULL",
+        unique=True,
+        index=True,
+    )
+    status: str = Field(default="requested", max_length=20, index=True)
+    retention_notice: str = Field(sa_type=Text)
+    requested_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    due_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
+    completed_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+
+
+class AppAccountDeletionConfirmation(SQLModel):
+    model_config = SQLModelConfig(extra="forbid")
+    confirm: Literal[True]
+
+
+class AppAccountDeletionRequestPublic(SQLModel):
+    id: uuid.UUID
+    status: Literal["requested", "processing", "completed"]
+    retention_notice: str
+    requested_at: datetime
+    due_at: datetime
+    completed_at: datetime | None = None
+
+
+class AppAccountDeletionPolicyPublic(SQLModel):
+    processing_days: int
+    retention_notice: str
+
+
+class AppAccountDeletionRequestAdminPublic(AppAccountDeletionRequestPublic):
+    app_user_id: uuid.UUID | None
+
+
+class AppAccountDeletionRequestsPublic(SQLModel):
+    data: list[AppAccountDeletionRequestAdminPublic]
+    count: int
+
+
 class AppUpload(SQLModel, table=True):
     __tablename__ = "app_upload"
 
