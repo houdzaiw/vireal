@@ -96,6 +96,13 @@ def change(**kwargs):
         s.commit()
 
 
+def test_public_purchase_supply_hint_needs_admission_headroom(policy, db):
+    assert limits.admission_available(db)
+    change(used={"generations": policy.caps["generations"]})
+    db.expire_all()
+    assert not limits.admission_available(db)
+
+
 def test_unknown_outcome_and_caller_rollback_hold_allocation(policy, db):
     limits.consume(
         "put",

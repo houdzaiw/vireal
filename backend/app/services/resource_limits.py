@@ -49,17 +49,15 @@ def unavailable() -> HTTPException:
     return HTTPException(503, "Resource allowance is unavailable / 资源额度暂不可用")
 
 
-def locked_policy(session: Session, *, admission: bool) -> AppResourcePolicy:
+def _policy(session: Session, *, admission: bool, lock: bool) -> AppResourcePolicy:
     now = datetime.now(UTC)
     scope = settings.APP_RESOURCE_SCOPE
     if not scope:
         raise unavailable()
-    row = session.exec(
-        select(AppResourcePolicy)
-        .where(AppResourcePolicy.scope == scope)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).first()
+    query = select(AppResourcePolicy).where(AppResourcePolicy.scope == scope)
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    row = session.exec(query).first()
     if row is None or not row.enabled or not row.evidence or not row.account_evidence:
         raise unavailable()
     if not (
@@ -110,6 +108,37 @@ def locked_policy(session: Session, *, admission: bool) -> AppResourcePolicy:
     ):
         raise unavailable()
     return row
+
+
+def locked_policy(session: Session, *, admission: bool) -> AppResourcePolicy:
+    return _policy(session, admission=admission, lock=True)
+
+
+def admission_available(session: Session) -> bool:
+    """Read-only hint for new public purchases; reservations still lock on use."""
+    if not enabled():
+        return True
+    if (
+        not settings.APP_MEDIA_READ_BASE_URL
+        or settings.APP_IMAGE_STORAGE_BACKEND != "r2"
+    ):
+        return False
+    try:
+        policy = _policy(session, admission=True, lock=False)
+    except HTTPException, SQLAlchemyError:
+        return False
+    required = (
+        "generations",
+        "uploads",
+        "upload_bytes",
+        "storage_bytes",
+        "class_a_upload",
+        "grants",
+        "reads",
+        "read_bytes",
+        "attempts",
+    )
+    return all(policy.used.get(key, 0) < policy.caps[key] for key in required)
 
 
 def charge(

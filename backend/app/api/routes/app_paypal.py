@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlmodel import col, select
 
 from app.api.deps import CurrentAppUser, SessionDep
+from app.api.routes.app_catalog import public_launch_catalog_available
 from app.core.config import settings
 from app.models import (
     AppOrder,
@@ -56,10 +57,31 @@ from app.services.paypal_replacement import (
     verify_voided,
 )
 from app.services.pilot_access import pilot_enabled, pilot_user, require_pilot_commerce
+from app.services.resource_limits import admission_available
 from app.services.staging_login_acceptance import staging_sign_in_enabled
 from app.services.video_quota import global_real_count, utc_day_bounds
 
 router = APIRouter(prefix="/app/paypal", tags=["app paypal"])
+
+
+def _public_recharge_supply_available(session: SessionDep) -> bool:
+    # Private payment and pilot acceptance have their own narrow gates. The
+    # ordinary public offer must have a real catalog and finite media budget.
+    if settings.ENVIRONMENT == "local" or any(
+        (
+            settings.APP_PAYMENT_ONLY_ACCEPTANCE_ENABLED,
+            settings.APP_LIVE_ACCEPTANCE_ENABLED,
+            settings.APP_PILOT_ENABLED,
+            settings.APP_GENERATION_ACCEPTANCE_ENABLED,
+            settings.APP_CONTROLLED_CN_ACCOUNT_SETUP_ENABLED,
+        )
+    ):
+        return True
+    return bool(
+        settings.APP_VIDEO_SUBMISSIONS_ENABLED
+        and admission_available(session)
+        and public_launch_catalog_available(session)
+    )
 
 
 @router.get("/config")
@@ -75,6 +97,7 @@ def payment_config(
     )
     allowed = region_allowed(request)
     budget_open = new_business_available(session)
+    public_supply = _public_recharge_supply_available(session) if budget_open else False
     staging_sign_in = staging_sign_in_enabled(request)
     cn_setup = controlled_cn_account_setup_enabled() and edge_country(request) == "CN"
     cn_setup_mode = settings.APP_CONTROLLED_CN_ACCOUNT_SETUP_ENABLED
@@ -106,6 +129,7 @@ def payment_config(
     submissions_enabled = bool(
         budget_open
         and settings.APP_VIDEO_SUBMISSIONS_ENABLED
+        and public_supply
         and allowed
         and identity_allowed
         and not generation_mode
@@ -187,6 +211,7 @@ def payment_config(
         and not generation_mode,
         "recharge_enabled": budget_open
         and settings.PAYPAL_ENABLED
+        and public_supply
         and not cn_setup_mode
         and not generation_mode
         and paypal_configured()
@@ -301,6 +326,10 @@ def create_paypal_order(
         )
         lock_commercial_user(session, current_app_user)
         require_pilot_commerce(request, session, current_app_user)
+        if not _public_recharge_supply_available(session):
+            raise HTTPException(
+                503, "Generation supply is unavailable; new recharge is paused"
+            )
         if payment_only and not payment_only_acceptance_enabled():
             raise HTTPException(403, "Payment-only acceptance has expired")
         now = datetime.now(UTC)

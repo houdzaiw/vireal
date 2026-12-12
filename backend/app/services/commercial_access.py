@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.models import (
     AppEffect,
     AppEffectCategory,
+    AppEffectVariant,
     AppManagedMediaAsset,
     AppOrder,
     AppUser,
@@ -27,6 +28,7 @@ from app.services.clerk_auth import (
     ClerkUserProfile,
     get_clerk_auth_service,
 )
+from app.services.effect_validation import validate_effect_variant
 
 # Reviewed beneficiary only. Deployment must separately bind its exact existing
 # Clerk subject and business user ID; this does not move any historical order.
@@ -195,6 +197,31 @@ def creative_launch_variant_available(
     return category.slug not in CREATIVE_CATEGORY_SLUGS or (
         input_image_count == 1 and duration_seconds == 5 and coin_cost > 0
     )
+
+
+def public_effect_variant_available(
+    effect: AppEffect, category: AppEffectCategory, variant: AppEffectVariant
+) -> bool:
+    """Hide records that the generation endpoint would reject after publication."""
+    if not creative_launch_variant_available(
+        category,
+        input_image_count=effect.input_image_count,
+        duration_seconds=variant.duration_seconds,
+        coin_cost=variant.coin_cost,
+    ):
+        return False
+    try:
+        validate_effect_variant(
+            provider=variant.provider,
+            model=variant.model,
+            input_image_count=effect.input_image_count,
+            duration_seconds=variant.duration_seconds,
+            prompt=variant.prompt,
+            negative_prompt=variant.negative_prompt,
+        )
+    except ValueError:
+        return False
+    return True
 
 
 def acceptance_subject_allowed(*, subject: str, issuer: str) -> bool:

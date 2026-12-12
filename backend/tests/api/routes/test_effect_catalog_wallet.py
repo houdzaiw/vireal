@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
+from app.api.routes.app_catalog import public_launch_catalog_available
 from app.core.config import settings
 from app.models import (
     AppAdminOperationLog,
@@ -75,6 +76,7 @@ def test_creative_effect_requires_real_preview_before_publication(
     client: TestClient,
     superuser_token_headers: dict[str, str],
     db: Session,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     category = client.post(
         f"{settings.API_V1_STR}/admin/app/effect-categories",
@@ -233,6 +235,10 @@ def test_creative_effect_requires_real_preview_before_publication(
     assert creative["effects"][0]["preview_video_url"] == (
         f"{settings.API_V1_STR}/app/media-assets/{preview['id']}"
     )
+    with monkeypatch.context() as public_launch:
+        public_launch.setattr(settings, "ENVIRONMENT", "staging")
+        public_launch.setattr(settings, "APP_LAUNCH_EFFECT_SLUGS", [effect["slug"]])
+        assert public_launch_catalog_available(db)
     variant_config = db.get(AppEffectVariant, uuid.UUID(variant["id"]))
     assert variant_config is not None
     variant_config.coin_cost = 0
@@ -240,6 +246,10 @@ def test_creative_effect_requires_real_preview_before_publication(
     db.commit()
     catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
     assert not any(item["slug"] == "character" for item in catalog["categories"])
+    with monkeypatch.context() as public_launch:
+        public_launch.setattr(settings, "ENVIRONMENT", "staging")
+        public_launch.setattr(settings, "APP_LAUNCH_EFFECT_SLUGS", [effect["slug"]])
+        assert not public_launch_catalog_available(db)
     assert (
         client.get(f"{settings.API_V1_STR}/app/effects/{effect['slug']}").status_code
         == 404
@@ -258,6 +268,12 @@ def test_creative_effect_requires_real_preview_before_publication(
     catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
     assert not any(item["slug"] == "character" for item in catalog["categories"])
     variant_config.duration_seconds = 5
+    variant_config.provider = "unsupported"
+    db.add(variant_config)
+    db.commit()
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    assert not any(item["slug"] == "character" for item in catalog["categories"])
+    variant_config.provider = "replicate"
     db.add(variant_config)
     db.commit()
     asset = db.get(AppManagedMediaAsset, uuid.UUID(preview["id"]))
