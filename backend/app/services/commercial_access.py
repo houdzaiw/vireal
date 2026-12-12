@@ -184,6 +184,13 @@ def creative_effect_media_available(
     return True
 
 
+def creative_effect_price_available(
+    category: AppEffectCategory, coin_cost: int
+) -> bool:
+    """New creative themes are paid products, including after admin edits."""
+    return category.slug not in CREATIVE_CATEGORY_SLUGS or coin_cost > 0
+
+
 def acceptance_subject_allowed(*, subject: str, issuer: str) -> bool:
     return bool(
         settings.ENVIRONMENT == "production"

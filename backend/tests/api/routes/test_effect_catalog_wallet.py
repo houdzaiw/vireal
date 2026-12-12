@@ -86,11 +86,11 @@ def test_creative_effect_requires_real_preview_before_publication(
         params={"category_id": category["id"]},
         headers=superuser_token_headers,
     ).json()["data"][0]
-    client.post(
+    variant = client.post(
         f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants",
         headers=superuser_token_headers,
         json=_variant_payload(),
-    )
+    ).json()
     unpublished = client.post(
         f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
         headers=superuser_token_headers,
@@ -137,11 +137,35 @@ def test_creative_effect_requires_real_preview_before_publication(
         },
     )
     assert updated.status_code == 200
+    free_draft = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json={**_variant_payload(), "coin_cost": 0},
+    )
+    assert free_draft.status_code == 200
+    free_publish = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
+        headers=superuser_token_headers,
+    )
+    assert free_publish.status_code == 422
+    assert "positive coin price" in free_publish.json()["detail"]
+    paid_draft = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json=_variant_payload(),
+    )
+    assert paid_draft.status_code == 200
     published = client.post(
         f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
         headers=superuser_token_headers,
     )
     assert published.status_code == 200
+    free_edit = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json={**_variant_payload(), "coin_cost": 0},
+    )
+    assert free_edit.status_code == 422
     remove_live_cover = client.put(
         f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
         headers=superuser_token_headers,
@@ -158,6 +182,27 @@ def test_creative_effect_requires_real_preview_before_publication(
     assert creative["effects"][0]["preview_video_url"] == (
         f"{settings.API_V1_STR}/app/media-assets/{preview['id']}"
     )
+    variant_config = db.get(AppEffectVariant, uuid.UUID(variant["id"]))
+    assert variant_config is not None
+    variant_config.coin_cost = 0
+    db.add(variant_config)
+    db.commit()
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    assert not any(item["slug"] == "character" for item in catalog["categories"])
+    assert (
+        client.get(f"{settings.API_V1_STR}/app/effects/{effect['slug']}").status_code
+        == 404
+    )
+    assert (
+        client.get(
+            f"{settings.API_V1_STR}/app/media-assets/{poster['id']}",
+            follow_redirects=False,
+        ).status_code
+        == 404
+    )
+    variant_config.coin_cost = 12
+    db.add(variant_config)
+    db.commit()
     asset = db.get(AppManagedMediaAsset, uuid.UUID(preview["id"]))
     assert asset is not None
     asset.status = "inactive"

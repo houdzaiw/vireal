@@ -30,7 +30,10 @@ from app.models import (
     User,
 )
 from app.services.coin_wallet import CoinBalanceError, adjust_coin_balance
-from app.services.commercial_access import creative_effect_media_available
+from app.services.commercial_access import (
+    creative_effect_media_available,
+    creative_effect_price_available,
+)
 from app.services.effect_validation import (
     SUPPORTED_EFFECT_MODELS,
     validate_effect_variant,
@@ -247,6 +250,11 @@ def _require_sellable_effect(
             status_code=422, detail="At least one enabled variant is required"
         )
     for variant in variants:
+        if not creative_effect_price_available(category, variant.coin_cost):
+            raise HTTPException(
+                status_code=422,
+                detail="Creative effect variants require a positive coin price",
+            )
         try:
             validate_effect_variant(
                 provider=variant.provider,
@@ -264,8 +272,15 @@ def _require_sellable_effect(
 
 
 def _require_variant_compatible(
-    effect: AppEffect, body: AdminVariantInput | AppEffectVariant
+    effect: AppEffect,
+    category: AppEffectCategory,
+    body: AdminVariantInput | AppEffectVariant,
 ) -> None:
+    if not creative_effect_price_available(category, body.coin_cost):
+        raise HTTPException(
+            status_code=422,
+            detail="Creative effect variants require a positive coin price",
+        )
     try:
         validate_effect_variant(
             provider=body.provider,
@@ -280,7 +295,10 @@ def _require_variant_compatible(
 
 
 def _require_another_enabled_variant(
-    session: SessionDep, effect: AppEffect, variant_id: uuid.UUID
+    session: SessionDep,
+    effect: AppEffect,
+    category: AppEffectCategory,
+    variant_id: uuid.UUID,
 ) -> None:
     remaining = session.exec(
         select(AppEffectVariant).where(
@@ -295,7 +313,7 @@ def _require_another_enabled_variant(
             detail="At least one enabled variant is required for a published effect",
         )
     for variant in remaining:
-        _require_variant_compatible(effect, variant)
+        _require_variant_compatible(effect, category, variant)
 
 
 def _validate_asset(
@@ -646,7 +664,9 @@ def create_variant(
     if body.model not in SUPPORTED_EFFECT_MODELS:
         raise HTTPException(status_code=422, detail="Unsupported effect model")
     if effect.publish_status == "published" and effect.is_enabled and body.is_enabled:
-        _require_variant_compatible(effect, body)
+        _require_variant_compatible(
+            effect, _require_category(session, effect.category_id), body
+        )
     variant = AppEffectVariant(effect_id=effect.id, **body.model_dump())
     session.add(variant)
     try:
@@ -684,10 +704,11 @@ def update_variant(
     if body.model not in SUPPORTED_EFFECT_MODELS:
         raise HTTPException(status_code=422, detail="Unsupported effect model")
     if effect.publish_status == "published" and effect.is_enabled:
+        category = _require_category(session, effect.category_id)
         if body.is_enabled:
-            _require_variant_compatible(effect, body)
+            _require_variant_compatible(effect, category, body)
         elif variant.is_enabled:
-            _require_another_enabled_variant(session, effect, variant.id)
+            _require_another_enabled_variant(session, effect, category, variant.id)
     variant.sqlmodel_update(body.model_dump(), update={"updated_at": datetime.now(UTC)})
     session.add(variant)
     try:
@@ -724,7 +745,12 @@ def delete_variant(
         and effect.is_enabled
         and variant.is_enabled
     ):
-        _require_another_enabled_variant(session, effect, variant.id)
+        _require_another_enabled_variant(
+            session,
+            effect,
+            _require_category(session, effect.category_id),
+            variant.id,
+        )
     session.delete(variant)
     session.commit()
     _log(

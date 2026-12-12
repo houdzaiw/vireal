@@ -19,6 +19,7 @@ from app.models import (
 )
 from app.services.commercial_access import (
     creative_effect_media_available,
+    creative_effect_price_available,
     launch_effect_allowed,
 )
 from app.services.storage import ImageStorageError, get_image_storage
@@ -89,6 +90,16 @@ def _variants_by_effect(session: SessionDep) -> dict[uuid.UUID, list[AppEffectVa
     return result
 
 
+def _sellable_variants(
+    category: AppEffectCategory, variants: list[AppEffectVariant]
+) -> list[AppEffectVariant]:
+    return [
+        variant
+        for variant in variants
+        if creative_effect_price_available(category, variant.coin_cost)
+    ]
+
+
 def _serialize_effect(
     *,
     session: SessionDep,
@@ -156,10 +167,12 @@ def read_effect_catalog(
                 session=session,
                 effect=effect,
                 category=category,
-                variants=variants_by_effect.get(effect.id, []),
+                variants=_sellable_variants(
+                    category, variants_by_effect.get(effect.id, [])
+                ),
             )
             for effect in effects
-            if variants_by_effect.get(effect.id)
+            if _sellable_variants(category, variants_by_effect.get(effect.id, []))
             and launch_effect_allowed(effect.slug)
             and creative_effect_media_available(session, effect, category)
         ]
@@ -196,7 +209,7 @@ def read_media_asset(*, session: SessionDep, asset_id: uuid.UUID) -> RedirectRes
     # An opaque asset ID is not publication authorization. Only sign media that
     # is still attached to an effect available through the current public catalog.
     statement = (
-        select(AppEffect, AppEffectCategory)
+        select(AppEffect, AppEffectCategory, AppEffectVariant)
         .join(
             AppEffectCategory, col(AppEffect.category_id) == col(AppEffectCategory.id)
         )
@@ -221,7 +234,8 @@ def read_media_asset(*, session: SessionDep, asset_id: uuid.UUID) -> RedirectRes
     if not any(
         launch_effect_allowed(effect.slug)
         and creative_effect_media_available(session, effect, category)
-        for effect, category in session.exec(statement).all()
+        and creative_effect_price_available(category, variant.coin_cost)
+        for effect, category, variant in session.exec(statement).all()
     ):
         raise HTTPException(status_code=404, detail="Media asset not found")
     try:
@@ -255,7 +269,9 @@ def read_effect(*, session: SessionDep, slug: str) -> EffectPublic:
         or not creative_effect_media_available(session, effect, category)
     ):
         raise HTTPException(status_code=404, detail="Effect not found")
-    variants = _variants_by_effect(session).get(effect.id, [])
+    variants = _sellable_variants(
+        category, _variants_by_effect(session).get(effect.id, [])
+    )
     if not variants:
         raise HTTPException(status_code=404, detail="Effect not found")
     recommendation_ids = session.exec(
