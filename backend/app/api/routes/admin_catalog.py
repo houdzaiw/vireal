@@ -228,6 +228,76 @@ def _require_effect(session: SessionDep, effect_id: uuid.UUID) -> AppEffect:
     return effect
 
 
+def _require_sellable_effect(
+    session: SessionDep, effect: AppEffect, category: AppEffectCategory
+) -> None:
+    if not creative_effect_media_available(session, effect, category):
+        raise HTTPException(
+            status_code=422,
+            detail="Creative effects require a live cover and preview video before publication",
+        )
+    variants = session.exec(
+        select(AppEffectVariant).where(
+            AppEffectVariant.effect_id == effect.id,
+            col(AppEffectVariant.is_enabled).is_(True),
+        )
+    ).all()
+    if not variants:
+        raise HTTPException(
+            status_code=422, detail="At least one enabled variant is required"
+        )
+    for variant in variants:
+        try:
+            validate_effect_variant(
+                provider=variant.provider,
+                model=variant.model,
+                input_image_count=effect.input_image_count,
+                duration_seconds=variant.duration_seconds,
+                prompt=variant.prompt,
+                negative_prompt=variant.negative_prompt,
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{variant.duration_seconds}s variant: {exc}",
+            ) from exc
+
+
+def _require_variant_compatible(
+    effect: AppEffect, body: AdminVariantInput | AppEffectVariant
+) -> None:
+    try:
+        validate_effect_variant(
+            provider=body.provider,
+            model=body.model,
+            input_image_count=effect.input_image_count,
+            duration_seconds=body.duration_seconds,
+            prompt=body.prompt,
+            negative_prompt=body.negative_prompt,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _require_another_enabled_variant(
+    session: SessionDep, effect: AppEffect, variant_id: uuid.UUID
+) -> None:
+    remaining = session.exec(
+        select(AppEffectVariant).where(
+            AppEffectVariant.effect_id == effect.id,
+            AppEffectVariant.id != variant_id,
+            col(AppEffectVariant.is_enabled).is_(True),
+        )
+    ).all()
+    if not remaining:
+        raise HTTPException(
+            status_code=422,
+            detail="At least one enabled variant is required for a published effect",
+        )
+    for variant in remaining:
+        _require_variant_compatible(effect, variant)
+
+
 def _validate_asset(
     session: SessionDep, asset_id: uuid.UUID | None, expected_kind: str
 ) -> None:
@@ -528,7 +598,7 @@ def update_effect(
     body: AdminEffectInput,
 ) -> AdminEffectPublic:
     effect = _require_effect(session, effect_id)
-    _require_category(session, body.category_id)
+    category = _require_category(session, body.category_id)
     slug = _validated_slug(body.slug)
     duplicate = session.exec(
         select(AppEffect).where(AppEffect.slug == slug, AppEffect.id != effect.id)
@@ -545,6 +615,8 @@ def update_effect(
             "updated_at": datetime.now(UTC),
         },
     )
+    if effect.publish_status == "published" and effect.is_enabled:
+        _require_sellable_effect(session, effect, category)
     _replace_recommendations(
         session=session, effect=effect, recommendation_ids=body.recommendation_ids
     )
@@ -573,6 +645,8 @@ def create_variant(
     effect = _require_effect(session, effect_id)
     if body.model not in SUPPORTED_EFFECT_MODELS:
         raise HTTPException(status_code=422, detail="Unsupported effect model")
+    if effect.publish_status == "published" and effect.is_enabled and body.is_enabled:
+        _require_variant_compatible(effect, body)
     variant = AppEffectVariant(effect_id=effect.id, **body.model_dump())
     session.add(variant)
     try:
@@ -603,12 +677,17 @@ def update_variant(
     variant_id: uuid.UUID,
     body: AdminVariantInput,
 ) -> AdminVariantPublic:
-    _require_effect(session, effect_id)
+    effect = _require_effect(session, effect_id)
     variant = session.get(AppEffectVariant, variant_id)
     if variant is None or variant.effect_id != effect_id:
         raise HTTPException(status_code=404, detail="Effect variant not found")
     if body.model not in SUPPORTED_EFFECT_MODELS:
         raise HTTPException(status_code=422, detail="Unsupported effect model")
+    if effect.publish_status == "published" and effect.is_enabled:
+        if body.is_enabled:
+            _require_variant_compatible(effect, body)
+        elif variant.is_enabled:
+            _require_another_enabled_variant(session, effect, variant.id)
     variant.sqlmodel_update(body.model_dump(), update={"updated_at": datetime.now(UTC)})
     session.add(variant)
     try:
@@ -636,10 +715,16 @@ def delete_variant(
     effect_id: uuid.UUID,
     variant_id: uuid.UUID,
 ) -> Message:
-    _require_effect(session, effect_id)
+    effect = _require_effect(session, effect_id)
     variant = session.get(AppEffectVariant, variant_id)
     if variant is None or variant.effect_id != effect_id:
         raise HTTPException(status_code=404, detail="Effect variant not found")
+    if (
+        effect.publish_status == "published"
+        and effect.is_enabled
+        and variant.is_enabled
+    ):
+        _require_another_enabled_variant(session, effect, variant.id)
     session.delete(variant)
     session.commit()
     _log(
@@ -666,36 +751,7 @@ def publish_effect(
         raise HTTPException(
             status_code=422, detail="Category and effect must be enabled"
         )
-    if not creative_effect_media_available(session, effect, category):
-        raise HTTPException(
-            status_code=422,
-            detail="Creative effects require a live cover and preview video before publication",
-        )
-    variants = session.exec(
-        select(AppEffectVariant).where(
-            AppEffectVariant.effect_id == effect.id,
-            col(AppEffectVariant.is_enabled).is_(True),
-        )
-    ).all()
-    if not variants:
-        raise HTTPException(
-            status_code=422, detail="At least one enabled variant is required"
-        )
-    for variant in variants:
-        try:
-            validate_effect_variant(
-                provider=variant.provider,
-                model=variant.model,
-                input_image_count=effect.input_image_count,
-                duration_seconds=variant.duration_seconds,
-                prompt=variant.prompt,
-                negative_prompt=variant.negative_prompt,
-            )
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=422,
-                detail=f"{variant.duration_seconds}s variant: {exc}",
-            ) from exc
+    _require_sellable_effect(session, effect, category)
     effect.publish_status = "published"
     effect.published_at = datetime.now(UTC)
     effect.updated_by = current_admin.id

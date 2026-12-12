@@ -142,6 +142,15 @@ def test_creative_effect_requires_real_preview_before_publication(
         headers=superuser_token_headers,
     )
     assert published.status_code == 200
+    remove_live_cover = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"]),
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert remove_live_cover.status_code == 422
     catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
     creative = next(
         item for item in catalog["categories"] if item["slug"] == "character"
@@ -722,6 +731,43 @@ def test_admin_variant_lifecycle_and_publish_guards(
         headers=superuser_token_headers,
     )
     assert published.status_code == 200
+    invalid_added_variant = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants",
+        headers=superuser_token_headers,
+        json=_variant_payload(
+            duration=15,
+            model="bytedance/seedance-2.0",
+            negative_prompt="not-supported",
+        ),
+    )
+    assert invalid_added_variant.status_code == 422
+    invalid_updated_variant = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json=_variant_payload(
+            duration=15,
+            model="bytedance/seedance-2.0",
+            negative_prompt="not-supported",
+        ),
+    )
+    assert invalid_updated_variant.status_code == 422
+    last_variant_disabled = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json={**_variant_payload(), "is_enabled": False},
+    )
+    assert last_variant_disabled.status_code == 422
+    last_variant_deleted = client.delete(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+    )
+    assert last_variant_deleted.status_code == 422
+    invalid_image_count = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json=_effect_payload(category["id"], effect["slug"], input_image_count=2),
+    )
+    assert invalid_image_count.status_code == 422
     archived = client.delete(
         f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
         headers=superuser_token_headers,
