@@ -92,6 +92,18 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
         json={"text": "new post", "image_urls": []},
     )
     assert new_content.status_code == 409
+    profile_update = client.patch(
+        f"{settings.API_V1_STR}/app/users/me",
+        headers=headers,
+        json={"nickname": "late profile change"},
+    )
+    assert profile_update.status_code == 409
+    assert (
+        client.get(f"{settings.API_V1_STR}/app/users/me", headers=headers).json()[
+            "nickname"
+        ]
+        != "late profile change"
+    )
 
     db.expire_all()
     user = db.get(AppUser, user_id)

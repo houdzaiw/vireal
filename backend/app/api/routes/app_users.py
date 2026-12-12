@@ -18,6 +18,7 @@ from app.services.account_deletion import (
     create_deletion_request,
     deletion_policy,
     get_deletion_request,
+    lock_user_without_pending_deletion,
 )
 from app.services.app_identity import serialize_app_user
 
@@ -60,6 +61,7 @@ def update_app_user_me(
         raise HTTPException(status_code=400, detail="Nickname cannot be empty")
     if user_in.avatar_url is not None and not user_in.avatar_url.strip():
         raise HTTPException(status_code=400, detail="Avatar URL cannot be empty")
+    current_app_user = lock_user_without_pending_deletion(session, current_app_user)
     updated_user = crud.update_app_user_profile(
         session=session, app_user=current_app_user, user_in=user_in
     )
