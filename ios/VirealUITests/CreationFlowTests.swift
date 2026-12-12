@@ -38,4 +38,20 @@ import XCTest
         app.alerts.buttons["确认"].tap(); XCTAssertTrue(app.buttons["account.login"].waitForExistence(timeout: 5))
         app.tabBars.buttons["作品"].tap(); XCTAssertTrue(app.buttons["works.login"].waitForExistence(timeout: 5))
     }
+    func testAccountDeletionRequestShowsPendingReceipt() {
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launch()
+        app.tabBars.buttons["我的"].tap()
+        tap(app.buttons["account.login"], app: app)
+        let email = app.textFields["login.email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5)); email.tap(); email.typeText("test@vireal.example")
+        tap(app.buttons["login.continue"], app: app)
+        let code = app.textFields["login.code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 5)); code.tap(); code.typeText("123456")
+        tap(app.buttons["login.continue"], app: app)
+        tap(app.buttons["account.delete"], app: app)
+        XCTAssertTrue(app.staticTexts["预计在 14 天内完成删除。完成后会向你确认；申请回执不代表账户已删除。"].waitForExistence(timeout: 5))
+        tap(app.buttons["account.delete.confirm"], app: app)
+        app.alerts.buttons["确认"].tap()
+        XCTAssertTrue(app.staticTexts["删除申请已提交，尚未完成删除"].waitForExistence(timeout: 5))
+    }
 }

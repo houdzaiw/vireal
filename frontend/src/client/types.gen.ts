@@ -725,6 +725,108 @@ export type AdminVideoTasksPublic = {
 };
 
 /**
+ * AppAccountDeletionConfirmation
+ */
+export type AppAccountDeletionConfirmation = {
+    /**
+     * Confirm
+     */
+    confirm: true;
+};
+
+/**
+ * AppAccountDeletionPolicyPublic
+ */
+export type AppAccountDeletionPolicyPublic = {
+    /**
+     * Processing Days
+     */
+    processing_days: number;
+    /**
+     * Retention Notice
+     */
+    retention_notice: string;
+};
+
+/**
+ * AppAccountDeletionRequestAdminPublic
+ */
+export type AppAccountDeletionRequestAdminPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Status
+     */
+    status: 'requested' | 'processing' | 'completed';
+    /**
+     * Retention Notice
+     */
+    retention_notice: string;
+    /**
+     * Requested At
+     */
+    requested_at: string;
+    /**
+     * Due At
+     */
+    due_at: string;
+    /**
+     * Completed At
+     */
+    completed_at?: string | null;
+    /**
+     * App User Id
+     */
+    app_user_id: string | null;
+};
+
+/**
+ * AppAccountDeletionRequestPublic
+ */
+export type AppAccountDeletionRequestPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Status
+     */
+    status: 'requested' | 'processing' | 'completed';
+    /**
+     * Retention Notice
+     */
+    retention_notice: string;
+    /**
+     * Requested At
+     */
+    requested_at: string;
+    /**
+     * Due At
+     */
+    due_at: string;
+    /**
+     * Completed At
+     */
+    completed_at?: string | null;
+};
+
+/**
+ * AppAccountDeletionRequestsPublic
+ */
+export type AppAccountDeletionRequestsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AppAccountDeletionRequestAdminPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * AppAdminOperationLogPublic
  */
 export type AppAdminOperationLogPublic = {
@@ -3650,6 +3752,63 @@ export type appUsersUpdateAppUserMeResponses = {
 
 export type appUsersUpdateAppUserMeResponse = appUsersUpdateAppUserMeResponses[keyof appUsersUpdateAppUserMeResponses];
 
+export type appUsersReadMyDeletionRequestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/app/users/me/deletion-request';
+};
+
+export type appUsersReadMyDeletionRequestResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppAccountDeletionRequestPublic;
+};
+
+export type appUsersReadMyDeletionRequestResponse = appUsersReadMyDeletionRequestResponses[keyof appUsersReadMyDeletionRequestResponses];
+
+export type appUsersRequestMyAccountDeletionData = {
+    body: AppAccountDeletionConfirmation;
+    path?: never;
+    query?: never;
+    url: '/api/v1/app/users/me/deletion-request';
+};
+
+export type appUsersRequestMyAccountDeletionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type appUsersRequestMyAccountDeletionError = appUsersRequestMyAccountDeletionErrors[keyof appUsersRequestMyAccountDeletionErrors];
+
+export type appUsersRequestMyAccountDeletionResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppAccountDeletionRequestPublic;
+};
+
+export type appUsersRequestMyAccountDeletionResponse = appUsersRequestMyAccountDeletionResponses[keyof appUsersRequestMyAccountDeletionResponses];
+
+export type appUsersReadAccountDeletionPolicyData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/app/users/me/deletion-policy';
+};
+
+export type appUsersReadAccountDeletionPolicyResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppAccountDeletionPolicyPublic;
+};
+
+export type appUsersReadAccountDeletionPolicyResponse = appUsersReadAccountDeletionPolicyResponses[keyof appUsersReadAccountDeletionPolicyResponses];
+
 export type appUploadsUploadAppImageData = {
     body: Body_app_uploads_upload_app_image;
     path?: never;
@@ -4413,6 +4572,44 @@ export type appWalletReadWalletResponses = {
 };
 
 export type appWalletReadWalletResponse = appWalletReadWalletResponses[keyof appWalletReadWalletResponses];
+
+export type adminAppReadAccountDeletionRequestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Status
+         */
+        status?: 'requested' | 'processing' | 'completed' | null;
+    };
+    url: '/api/v1/admin/app/account-deletion-requests';
+};
+
+export type adminAppReadAccountDeletionRequestsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminAppReadAccountDeletionRequestsError = adminAppReadAccountDeletionRequestsErrors[keyof adminAppReadAccountDeletionRequestsErrors];
+
+export type adminAppReadAccountDeletionRequestsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppAccountDeletionRequestsPublic;
+};
+
+export type adminAppReadAccountDeletionRequestsResponse = adminAppReadAccountDeletionRequestsResponses[keyof adminAppReadAccountDeletionRequestsResponses];
 
 export type adminAppApprovePaypalReplacementData = {
     body: AppPayPalReplacementApproval;

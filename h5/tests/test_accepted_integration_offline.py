@@ -132,6 +132,10 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
             "DATABASE_POOL_MAX_OVERFLOW": "DATABASE_POOL_MAX_OVERFLOW: int = Field(default=0, ge=0, le=20)",
             "DATABASE_POOL_TIMEOUT_SECONDS": "DATABASE_POOL_TIMEOUT_SECONDS: float = Field(default=10.0, ge=0.1, le=30.0, allow_inf_nan=False)",
         }
+        deletion_fields = {
+            "APP_ACCOUNT_DELETION_DAYS": "APP_ACCOUNT_DELETION_DAYS: int | None = Field(default=None, ge=1)",
+            "APP_ACCOUNT_DELETION_RETENTION_NOTICE": "APP_ACCOUNT_DELETION_RETENTION_NOTICE: str | None = None",
+        }
         self.assertLessEqual(
             pool_fields.keys(),
             {
@@ -162,6 +166,12 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                     checker.assertEqual(
                         ast.dump(node),
                         ast.dump(ast.parse(pool_fields[node.target.id]).body[0]),
+                    )
+                    return None
+                if isinstance(node.target, ast.Name) and node.target.id in deletion_fields:
+                    checker.assertEqual(
+                        ast.dump(node),
+                        ast.dump(ast.parse(deletion_fields[node.target.id]).body[0]),
                     )
                     return None
                 if isinstance(node.target, ast.Name) and node.target.id in {
@@ -512,6 +522,13 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 # Admin removal retains personal data; the UI and response must
                 # describe that truthfully and hide actions on removed users.
                 "backend/app/api/routes/admin_app.py",
+                # A user-initiated deletion request is recorded separately from
+                # admin access removal and requires a configured retention policy.
+                "backend/app/api/routes/app_users.py",
+                "backend/app/api/routes/app_contents.py",
+                "backend/app/services/account_deletion.py",
+                "backend/app/alembic/versions/9d2e4f6a8b0c_account_deletion_requests.py",
+                "backend/tests/api/routes/test_account_deletion_requests.py",
                 "backend/tests/api/routes/test_app_users_contents.py",
                 "frontend/src/components/AppAdmin/AppUserActionsMenu.tsx",
                 "design/ios-prototype/.gitignore",
