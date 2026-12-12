@@ -268,6 +268,39 @@ test("signed-in account opens the full privacy notice", async ({ page }) => {
   await expect(page.getByRole("link", { name: "li522903183@gmail.com" })).toBeVisible()
 })
 
+test("account deletion needs confirmation and shows a pending receipt", async ({ page }) => {
+  await mockSignedInApi(page)
+  let submitted = false
+  let posts = 0
+  const receipt = {
+    id: "deletion-1", status: "requested", retention_notice: "Payment records required by law may be retained.",
+    requested_at: "2026-12-12T00:00:00Z", due_at: "2026-12-26T00:00:00Z", completed_at: null,
+  }
+  await page.route("https://api.example.com/api/v1/app/users/me/deletion-policy", route => route.fulfill({ json: {
+    processing_days: 14, retention_notice: receipt.retention_notice,
+  } }))
+  await page.route("https://api.example.com/api/v1/app/users/me/deletion-request", route => {
+    if (route.request().method() === "POST") {
+      posts += 1
+      expect(route.request().postDataJSON()).toEqual({ confirm: true })
+      submitted = true
+      return route.fulfill({ json: receipt })
+    }
+    return route.fulfill(submitted ? { json: receipt } : { status: 404, json: { detail: "Not found" } })
+  })
+  await page.goto("/#account")
+  await page.getByRole("button", { name: /删除账户与个人数据/ }).click()
+  await expect(page.getByText("预计在 14 天内完成删除，完成后会向你确认。申请回执不代表已经删除。")).toBeVisible()
+  expect(posts).toBe(0)
+  page.once("dialog", dialog => dialog.accept())
+  await page.getByRole("button", { name: "确认申请删除账户" }).click()
+  await expect(page.getByRole("heading", { name: "删除申请已提交，尚未完成删除" })).toBeVisible()
+  expect(posts).toBe(1)
+  await page.getByRole("button", { name: "刷新申请状态" }).click()
+  await expect(page.getByRole("heading", { name: "删除申请已提交，尚未完成删除" })).toBeVisible()
+  expect(posts).toBe(1)
+})
+
 test("closed wallet hides stale prices and payment consent while retaining records", async ({ page }) => {
   await mockSignedInApi(page)
   await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {

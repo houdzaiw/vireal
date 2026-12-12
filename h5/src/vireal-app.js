@@ -51,6 +51,7 @@
     wallet: null,
     tasks: [],
     appUser: null,
+    deletion: { status: "idle", policy: null, request: null, error: "" },
     internalGenerationAllowed: false,
     authReady: false,
     authErrorCode: "",
@@ -258,7 +259,7 @@
 
   function authViewVisible() {
     return ["login", "staging-login", ...signupRoutes].includes(route().name)
-      || (!state.appUser && ["generation", "works", "wallet", "account"].includes(route().name))
+      || (!state.appUser && ["generation", "works", "wallet", "account", "delete-account"].includes(route().name))
   }
 
   async function token() {
@@ -604,6 +605,7 @@
 
   function clearAppSession() {
     state.appUser = null
+    state.deletion = { status: "idle", policy: null, request: null, error: "" }
     state.internalGenerationAllowed = false
     state.wallet = null
     state.tasks = []
@@ -662,6 +664,7 @@
       if (version !== authSyncVersion || currentAuth().session?.id !== sessionId) return
       if (!payload?.app_user?.id) throw new Error("INVALID_AUTH_RESPONSE")
       if (state.appUser?.id !== payload.app_user.id) {
+        state.deletion = { status: "idle", policy: null, request: null, error: "" }
         state.rechargeOrders = []
         state.paymentRecovery.clear()
         state.paymentRecoveryBusy = null
@@ -987,7 +990,62 @@
 
   function accountPage() {
     if (!state.appUser) return loginPage()
-    return shell(`<section class="page screen-page page-enter">${header()}<h1 class="screen-title">账户与偏好</h1><div class="profile-card"><div class="profile-row"><div class="profile-avatar">${esc((state.appUser.nickname || "VI").slice(0, 2).toUpperCase())}</div><div><strong>${esc(state.appUser.nickname || "Vireal User")}</strong><span style="display:block;margin-top:5px;color:#84979e;font-size:10px">${esc(state.appUser.id)}</span></div></div><div class="settings-list"><button data-route="wallet"><span><b>金币与额度</b><small>查看真实余额和流水</small></span>${icons.arrow}</button><button data-route="works"><span><b>作品记录</b><small>查看生成状态与结果</small></span>${icons.arrow}</button><button data-route="privacy"><span><b>隐私与数据</b><small>查看数据处理与联系信息</small></span>${icons.arrow}</button></div></div><button class="danger-button" style="width:100%;margin-top:14px" data-logout>退出登录</button></section>`, "account")
+    return shell(`<section class="page screen-page page-enter">${header()}<h1 class="screen-title">账户与偏好</h1><div class="profile-card"><div class="profile-row"><div class="profile-avatar">${esc((state.appUser.nickname || "VI").slice(0, 2).toUpperCase())}</div><div><strong>${esc(state.appUser.nickname || "Vireal User")}</strong><span style="display:block;margin-top:5px;color:#84979e;font-size:10px">${esc(state.appUser.id)}</span></div></div><div class="settings-list"><button data-route="wallet"><span><b>金币与额度</b><small>查看真实余额和流水</small></span>${icons.arrow}</button><button data-route="works"><span><b>作品记录</b><small>查看生成状态与结果</small></span>${icons.arrow}</button><button data-route="privacy"><span><b>隐私与数据</b><small>查看数据处理与联系信息</small></span>${icons.arrow}</button><button data-route="delete-account"><span><b>删除账户与个人数据</b><small>申请删除并查看处理进度</small></span>${icons.arrow}</button></div></div><button class="danger-button" style="width:100%;margin-top:14px" data-logout>退出登录</button></section>`, "account")
+  }
+
+  async function loadAccountDeletion() {
+    const owner = state.appUser?.id
+    const sessionId = currentAuth().session?.id
+    if (!owner || !sessionId || state.deletion.status === "loading") return
+    state.deletion = { status: "loading", policy: null, request: null, error: "" }
+    if (route().name === "delete-account") render()
+    try {
+      const existing = await authFetch("/api/v1/app/users/me/deletion-request", { cache: "no-store" })
+      const result = existing.status === 404
+        ? { status: "policy", policy: await parseResponse(await authFetch("/api/v1/app/users/me/deletion-policy", { cache: "no-store" })), request: null, error: "" }
+        : { status: "request", policy: null, request: await parseResponse(existing), error: "" }
+      if (state.appUser?.id !== owner || currentAuth().session?.id !== sessionId) return
+      state.deletion = result
+    } catch (_) {
+      if (state.appUser?.id !== owner || currentAuth().session?.id !== sessionId) return
+      state.deletion = { status: "error", policy: null, request: null, error: "暂时无法读取删除账户流程，请稍后重试。" }
+    }
+    if (route().name === "delete-account") render()
+  }
+
+  function accountDeletionPage() {
+    if (!state.appUser) return loginPage()
+    const deletion = state.deletion
+    if (deletion.status === "idle") setTimeout(loadAccountDeletion, 0)
+    const content = deletion.status === "policy" && deletion.policy
+      ? `<h2>申请删除账户与个人数据</h2><p class="screen-copy">提交后将停止新的充值、上传、生成和内容发布；已有订单与退款仍会处理。</p><p class="screen-copy">预计在 ${esc(deletion.policy.processing_days)} 天内完成删除，完成后会向你确认。申请回执不代表已经删除。</p><h2>需要保留的信息</h2><p class="screen-copy">${esc(deletion.policy.retention_notice)}</p><button class="danger-button" data-request-account-deletion>确认申请删除账户</button>`
+      : deletion.status === "request" && deletion.request
+        ? `<h2>${deletion.request.status === "completed" ? "账户删除已完成" : "删除申请已提交，尚未完成删除"}</h2><p class="screen-copy">申请时间：${esc(formatDate(deletion.request.requested_at))}</p><p class="screen-copy">预计完成：${esc(formatDate(deletion.request.due_at))}</p><h2>需要保留的信息</h2><p class="screen-copy">${esc(deletion.request.retention_notice)}</p><button class="secondary-button" data-refresh-account-deletion>刷新申请状态</button>`
+        : deletion.status === "error"
+          ? `<p class="screen-copy" role="alert">${esc(deletion.error)}</p><button class="secondary-button" data-refresh-account-deletion>重新读取</button>`
+          : `<p class="screen-copy" role="status">${deletion.status === "submitting" ? "正在提交删除申请…" : "正在读取删除账户流程…"}</p>`
+    return shell(`<section class="page screen-page page-enter">${header()}<h1 class="screen-title">删除账户</h1><div class="profile-card">${content}</div><button class="secondary-button" data-route="account">返回账户</button></section>`, "account")
+  }
+
+  async function submitAccountDeletion() {
+    const owner = state.appUser?.id
+    const sessionId = currentAuth().session?.id
+    if (!owner || !sessionId || state.deletion.status !== "policy") return
+    if (!window.confirm("确认申请删除整个账户与个人数据？提交后将停止新的交易和生成。")) return
+    state.deletion = { ...state.deletion, status: "submitting" }
+    render()
+    try {
+      const request = await parseResponse(await authFetch("/api/v1/app/users/me/deletion-request", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: true }),
+      }))
+      if (state.appUser?.id !== owner || currentAuth().session?.id !== sessionId) return
+      state.deletion = { status: "request", policy: null, request, error: "" }
+      void loadWallet(false)
+    } catch (_) {
+      if (state.appUser?.id !== owner || currentAuth().session?.id !== sessionId) return
+      state.deletion = { status: "error", policy: null, request: null, error: "申请未确认提交成功，请重新读取申请状态；不要重复创建交易。" }
+    }
+    if (route().name === "delete-account") render()
   }
 
   function legalPage(kind) {
@@ -1107,7 +1165,7 @@
   function render() {
     const current = route()
     const loginRoot = document.getElementById("clerkSignIn")
-    const showsLogin = ["login", "staging-login", ...signupRoutes].includes(current.name) || (!state.appUser && ["generation", "works", "wallet", "account"].includes(current.name))
+    const showsLogin = ["login", "staging-login", ...signupRoutes].includes(current.name) || (!state.appUser && ["generation", "works", "wallet", "account", "delete-account"].includes(current.name))
     const canSignup = signupAvailable(current.name === "controlled-register")
     const keepLogin = loginRoot?.dataset.clerkMounted && showsLogin && !state.appUser
       && !currentAuth().session && !state.authErrorCode && ((state.commerceStatus === "ready" && signInRegionAllowed())
@@ -1131,6 +1189,7 @@
       works: worksPage,
       wallet: walletPage,
       account: accountPage,
+      "delete-account": accountDeletionPage,
       login: loginPage,
       "staging-login": loginPage,
       register: loginPage,
@@ -1589,6 +1648,8 @@
       return
     }
     if (event.target.closest("[data-refresh-availability]")) { void loadCommerce(); return }
+    if (event.target.closest("[data-refresh-account-deletion]")) { void loadAccountDeletion(); return }
+    if (event.target.closest("[data-request-account-deletion]")) { void submitAccountDeletion(); return }
     const inspect = event.target.closest("[data-inspect-payment]")
     if (inspect) { void inspectPayment(inspect.dataset.inspectPayment); return }
     const product = event.target.closest("[data-recharge-product]")
@@ -1607,7 +1668,7 @@
     const routeButton = event.target.closest("[data-route]")
     if (routeButton) {
       const target = routeButton.dataset.route
-      if (["works", "wallet", "account"].includes(target) && !state.appUser) requireAuth(`#${target}`)
+      if (["works", "wallet", "account", "delete-account"].includes(target) && !state.appUser) requireAuth(`#${target}`)
       else navigate(target)
       return
     }
