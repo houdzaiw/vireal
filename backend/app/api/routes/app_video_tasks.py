@@ -35,7 +35,7 @@ from app.services.coin_wallet import (
     refund_video_task,
 )
 from app.services.commercial_access import (
-    creative_effect_preview_available,
+    creative_effect_media_available,
     launch_effect_allowed,
     lock_commercial_user,
 )
@@ -376,7 +376,7 @@ async def create_video_task(
             or effect.publish_status != "published"
             or not effect.is_enabled
             or not launch_effect_allowed(effect.slug)
-            or not creative_effect_preview_available(session, effect, category)
+            or not creative_effect_media_available(session, effect, category)
             or not variant.is_enabled
             or variant.duration_seconds > settings.APP_EFFECT_MAX_DURATION_SECONDS
         ):

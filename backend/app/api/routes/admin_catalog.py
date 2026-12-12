@@ -30,7 +30,7 @@ from app.models import (
     User,
 )
 from app.services.coin_wallet import CoinBalanceError, adjust_coin_balance
-from app.services.commercial_access import creative_effect_preview_available
+from app.services.commercial_access import creative_effect_media_available
 from app.services.effect_validation import (
     SUPPORTED_EFFECT_MODELS,
     validate_effect_variant,
@@ -666,10 +666,10 @@ def publish_effect(
         raise HTTPException(
             status_code=422, detail="Category and effect must be enabled"
         )
-    if not creative_effect_preview_available(session, effect, category):
+    if not creative_effect_media_available(session, effect, category):
         raise HTTPException(
             status_code=422,
-            detail="Creative effects require a real preview video before publication",
+            detail="Creative effects require a live cover and preview video before publication",
         )
     variants = session.exec(
         select(AppEffectVariant).where(

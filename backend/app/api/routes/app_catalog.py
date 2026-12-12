@@ -18,7 +18,7 @@ from app.models import (
     AppManagedMediaAsset,
 )
 from app.services.commercial_access import (
-    creative_effect_preview_available,
+    creative_effect_media_available,
     launch_effect_allowed,
 )
 from app.services.storage import ImageStorageError, get_image_storage
@@ -161,7 +161,7 @@ def read_effect_catalog(
             for effect in effects
             if variants_by_effect.get(effect.id)
             and launch_effect_allowed(effect.slug)
-            and creative_effect_preview_available(session, effect, category)
+            and creative_effect_media_available(session, effect, category)
         ]
         if public_effects:
             try:
@@ -220,7 +220,7 @@ def read_media_asset(*, session: SessionDep, asset_id: uuid.UUID) -> RedirectRes
         )
     if not any(
         launch_effect_allowed(effect.slug)
-        and creative_effect_preview_available(session, effect, category)
+        and creative_effect_media_available(session, effect, category)
         for effect, category in session.exec(statement).all()
     ):
         raise HTTPException(status_code=404, detail="Media asset not found")
@@ -252,7 +252,7 @@ def read_effect(*, session: SessionDep, slug: str) -> EffectPublic:
     if (
         category is None
         or not category.is_enabled
-        or not creative_effect_preview_available(session, effect, category)
+        or not creative_effect_media_available(session, effect, category)
     ):
         raise HTTPException(status_code=404, detail="Effect not found")
     variants = _variants_by_effect(session).get(effect.id, [])

@@ -106,6 +106,21 @@ def test_creative_effect_requires_real_preview_before_publication(
         data={"kind": "preview_video"},
         files={"file": ("preview.mp4", b"\x00\x00\x00\x18ftypmp42video", "video/mp4")},
     ).json()
+    preview_only = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"]),
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert preview_only.status_code == 200
+    missing_cover = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
+        headers=superuser_token_headers,
+    )
+    assert missing_cover.status_code == 422
+    assert "cover" in missing_cover.json()["detail"]
     poster = client.post(
         f"{settings.API_V1_STR}/admin/app/media-assets",
         headers=superuser_token_headers,

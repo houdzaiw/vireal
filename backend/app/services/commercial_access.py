@@ -161,21 +161,27 @@ def launch_effect_allowed(slug: str) -> bool:
     return settings.ENVIRONMENT == "local" or slug in settings.APP_LAUNCH_EFFECT_SLUGS
 
 
-def creative_effect_preview_available(
+def creative_effect_media_available(
     session: Session, effect: AppEffect, category: AppEffectCategory
 ) -> bool:
-    """Require a live preview asset before a new creative theme can be sold."""
+    """Require live cover and preview assets for a new creative theme."""
     if category.slug not in CREATIVE_CATEGORY_SLUGS:
         return True
-    if effect.preview_asset_id is None:
+    if effect.poster_asset_id is None or effect.preview_asset_id is None:
         return False
-    asset = session.get(AppManagedMediaAsset, effect.preview_asset_id)
-    return bool(
-        asset is not None
-        and asset.kind == "preview_video"
-        and asset.status == "active"
-        and asset.deleted_at is None
-    )
+    for asset_id, kind in (
+        (effect.poster_asset_id, "poster"),
+        (effect.preview_asset_id, "preview_video"),
+    ):
+        asset = session.get(AppManagedMediaAsset, asset_id)
+        if (
+            asset is None
+            or asset.kind != kind
+            or asset.status != "active"
+            or asset.deleted_at is not None
+        ):
+            return False
+    return True
 
 
 def acceptance_subject_allowed(*, subject: str, issuer: str) -> bool:
