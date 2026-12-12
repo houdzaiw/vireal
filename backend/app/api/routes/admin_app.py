@@ -270,6 +270,10 @@ def update_app_user_status(
     app_user = crud.get_app_user_for_admin(session=session, app_user_id=app_user_id)
     if not app_user:
         raise HTTPException(status_code=404, detail="App user not found")
+    if app_user.deleted_at is not None:
+        raise HTTPException(
+            status_code=409, detail="App user access was already removed"
+        )
     previous_status = app_user.status
     updated_user = crud.update_app_user_status(
         session=session, app_user=app_user, status=status_in.status
@@ -318,6 +322,10 @@ def delete_app_user(
     app_user = crud.get_app_user_for_admin(session=session, app_user_id=app_user_id)
     if not app_user:
         raise HTTPException(status_code=404, detail="App user not found")
+    if app_user.deleted_at is not None:
+        raise HTTPException(
+            status_code=409, detail="App user access was already removed"
+        )
     previous_status = app_user.status
     identity = app_user_identity(session=session, app_user_id=app_user_id)
     revoked_sessions = 0

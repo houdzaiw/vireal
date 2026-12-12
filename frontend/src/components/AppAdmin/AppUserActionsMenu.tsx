@@ -19,6 +19,8 @@ export function AppUserActionsMenu({ user }: AppUserActionsMenuProps) {
   const isDisabled = user.status === "disabled"
   const nextStatus = isDisabled ? "active" : "disabled"
 
+  if (user.status === "deleted") return null
+
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>

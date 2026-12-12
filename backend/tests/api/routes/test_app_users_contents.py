@@ -347,6 +347,20 @@ def test_admin_list_and_soft_delete_app_user(
         item["id"] == app_user["id"] for item in deleted_list_response.json()["data"]
     )
 
+    reactivate_response = client.patch(
+        f"{settings.API_V1_STR}/admin/app/users/{app_user['id']}/status",
+        headers=superuser_token_headers,
+        json={"status": "active"},
+    )
+    assert reactivate_response.status_code == 409
+    assert (
+        client.delete(
+            f"{settings.API_V1_STR}/admin/app/users/{app_user['id']}",
+            headers=superuser_token_headers,
+        ).status_code
+        == 409
+    )
+
 
 def test_admin_routes_reject_normal_user(
     client: TestClient, normal_user_token_headers: dict[str, str]
