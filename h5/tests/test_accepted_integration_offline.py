@@ -755,6 +755,9 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "backend/tests/services/test_replicate_video.py",
                 "backend/tests/services/test_effect_validation.py",
                 "frontend/src/routes/_layout/upload-reviews.tsx",
+                # Protected admin intake queue for user-initiated deletion;
+                # the browser has no completion or destructive action.
+                "frontend/src/routes/_layout/account-deletion.tsx",
                 "frontend/src/components/Sidebar/AppSidebar.tsx",
                 "frontend/src/routeTree.gen.ts",
                 "backend/app/services/coin_wallet.py",
