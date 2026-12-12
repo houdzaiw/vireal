@@ -352,13 +352,13 @@ def test_admin_list_and_soft_delete_app_user(
         headers=superuser_token_headers,
         json={"status": "active"},
     )
-    assert reactivate_response.status_code == 409
+    assert reactivate_response.status_code == 404
     assert (
         client.delete(
             f"{settings.API_V1_STR}/admin/app/users/{app_user['id']}",
             headers=superuser_token_headers,
         ).status_code
-        == 409
+        == 404
     )
 
 

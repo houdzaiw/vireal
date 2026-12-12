@@ -509,6 +509,11 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "AGENTS.md",
                 ".typos.toml",
                 "backend/tests/api/routes/test_app_clerk_auth.py",
+                # Admin removal retains personal data; the UI and response must
+                # describe that truthfully and hide actions on removed users.
+                "backend/app/api/routes/admin_app.py",
+                "backend/tests/api/routes/test_app_users_contents.py",
+                "frontend/src/components/AppAdmin/AppUserActionsMenu.tsx",
                 "design/ios-prototype/.gitignore",
                 "design/ios-prototype/ACCEPTANCE.md",
                 "design/ios-prototype/API.md",
