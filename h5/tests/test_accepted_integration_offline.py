@@ -168,7 +168,10 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                         ast.dump(ast.parse(pool_fields[node.target.id]).body[0]),
                     )
                     return None
-                if isinstance(node.target, ast.Name) and node.target.id in deletion_fields:
+                if (
+                    isinstance(node.target, ast.Name)
+                    and node.target.id in deletion_fields
+                ):
                     checker.assertEqual(
                         ast.dump(node),
                         ast.dump(ast.parse(deletion_fields[node.target.id]).body[0]),
@@ -196,7 +199,9 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                     policy = ast.unparse(node)
                     checker.assertIn("self.APP_PUBLIC_REGISTRATION_ENABLED", policy)
                     checker.assertIn("self.APP_ACCOUNT_DELETION_DAYS", policy)
-                    checker.assertIn("self.APP_ACCOUNT_DELETION_RETENTION_NOTICE", policy)
+                    checker.assertIn(
+                        "self.APP_ACCOUNT_DELETION_RETENTION_NOTICE", policy
+                    )
                     return None
                 if node.name in {"_validate_pilot_emails", "pilot_configuration_safe"}:
                     return None
