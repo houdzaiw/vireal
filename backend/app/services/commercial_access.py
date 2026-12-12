@@ -184,11 +184,17 @@ def creative_effect_media_available(
     return True
 
 
-def creative_effect_price_available(
-    category: AppEffectCategory, coin_cost: int
+def creative_launch_variant_available(
+    category: AppEffectCategory,
+    *,
+    input_image_count: int,
+    duration_seconds: int,
+    coin_cost: int,
 ) -> bool:
-    """New creative themes are paid products, including after admin edits."""
-    return category.slug not in CREATIVE_CATEGORY_SLUGS or coin_cost > 0
+    """Keep the first public creative offer within its reviewed one-image scope."""
+    return category.slug not in CREATIVE_CATEGORY_SLUGS or (
+        input_image_count == 1 and duration_seconds == 5 and coin_cost > 0
+    )
 
 
 def acceptance_subject_allowed(*, subject: str, issuer: str) -> bool:

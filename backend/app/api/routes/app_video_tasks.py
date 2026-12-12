@@ -36,7 +36,7 @@ from app.services.coin_wallet import (
 )
 from app.services.commercial_access import (
     creative_effect_media_available,
-    creative_effect_price_available,
+    creative_launch_variant_available,
     launch_effect_allowed,
     lock_commercial_user,
 )
@@ -378,7 +378,12 @@ async def create_video_task(
             or not effect.is_enabled
             or not launch_effect_allowed(effect.slug)
             or not creative_effect_media_available(session, effect, category)
-            or not creative_effect_price_available(category, variant.coin_cost)
+            or not creative_launch_variant_available(
+                category,
+                input_image_count=effect.input_image_count,
+                duration_seconds=variant.duration_seconds,
+                coin_cost=variant.coin_cost,
+            )
             or not variant.is_enabled
             or variant.duration_seconds > settings.APP_EFFECT_MAX_DURATION_SECONDS
         ):

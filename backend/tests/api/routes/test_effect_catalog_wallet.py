@@ -148,13 +148,38 @@ def test_creative_effect_requires_real_preview_before_publication(
         headers=superuser_token_headers,
     )
     assert free_publish.status_code == 422
-    assert "positive coin price" in free_publish.json()["detail"]
+    assert "priced five-second variant" in free_publish.json()["detail"]
     paid_draft = client.put(
         f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
         headers=superuser_token_headers,
         json=_variant_payload(),
     )
     assert paid_draft.status_code == 200
+    two_image_draft = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"], input_image_count=2),
+            "poster_asset_id": poster["id"],
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert two_image_draft.status_code == 200
+    two_image_publish = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
+        headers=superuser_token_headers,
+    )
+    assert two_image_publish.status_code == 422
+    one_image_draft = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"]),
+            "poster_asset_id": poster["id"],
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert one_image_draft.status_code == 200
     published = client.post(
         f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
         headers=superuser_token_headers,
@@ -166,6 +191,32 @@ def test_creative_effect_requires_real_preview_before_publication(
         json={**_variant_payload(), "coin_cost": 0},
     )
     assert free_edit.status_code == 422
+    ten_second_edit = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_variant_payload(duration=10, model="wan-video/wan-2.7-r2v"),
+            "coin_cost": 12,
+        },
+    )
+    assert ten_second_edit.status_code == 422
+    extra_variant = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants",
+        headers=superuser_token_headers,
+        json=_variant_payload(),
+    )
+    assert extra_variant.status_code == 422
+    assert "exactly one enabled variant" in extra_variant.json()["detail"]
+    two_image_edit = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"], input_image_count=2),
+            "poster_asset_id": poster["id"],
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert two_image_edit.status_code == 422
     remove_live_cover = client.put(
         f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
         headers=superuser_token_headers,
@@ -201,6 +252,12 @@ def test_creative_effect_requires_real_preview_before_publication(
         == 404
     )
     variant_config.coin_cost = 12
+    variant_config.duration_seconds = 10
+    db.add(variant_config)
+    db.commit()
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    assert not any(item["slug"] == "character" for item in catalog["categories"])
+    variant_config.duration_seconds = 5
     db.add(variant_config)
     db.commit()
     asset = db.get(AppManagedMediaAsset, uuid.UUID(preview["id"]))

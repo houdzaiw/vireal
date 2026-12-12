@@ -31,8 +31,9 @@ from app.models import (
 )
 from app.services.coin_wallet import CoinBalanceError, adjust_coin_balance
 from app.services.commercial_access import (
+    CREATIVE_CATEGORY_SLUGS,
     creative_effect_media_available,
-    creative_effect_price_available,
+    creative_launch_variant_available,
 )
 from app.services.effect_validation import (
     SUPPORTED_EFFECT_MODELS,
@@ -249,11 +250,21 @@ def _require_sellable_effect(
         raise HTTPException(
             status_code=422, detail="At least one enabled variant is required"
         )
+    if category.slug in CREATIVE_CATEGORY_SLUGS and len(variants) != 1:
+        raise HTTPException(
+            status_code=422,
+            detail="Creative launch requires exactly one enabled variant",
+        )
     for variant in variants:
-        if not creative_effect_price_available(category, variant.coin_cost):
+        if not creative_launch_variant_available(
+            category,
+            input_image_count=effect.input_image_count,
+            duration_seconds=variant.duration_seconds,
+            coin_cost=variant.coin_cost,
+        ):
             raise HTTPException(
                 status_code=422,
-                detail="Creative effect variants require a positive coin price",
+                detail="Creative launch requires one image and a priced five-second variant",
             )
         try:
             validate_effect_variant(
@@ -276,10 +287,15 @@ def _require_variant_compatible(
     category: AppEffectCategory,
     body: AdminVariantInput | AppEffectVariant,
 ) -> None:
-    if not creative_effect_price_available(category, body.coin_cost):
+    if not creative_launch_variant_available(
+        category,
+        input_image_count=effect.input_image_count,
+        duration_seconds=body.duration_seconds,
+        coin_cost=body.coin_cost,
+    ):
         raise HTTPException(
             status_code=422,
-            detail="Creative effect variants require a positive coin price",
+            detail="Creative launch requires one image and a priced five-second variant",
         )
     try:
         validate_effect_variant(
@@ -664,9 +680,13 @@ def create_variant(
     if body.model not in SUPPORTED_EFFECT_MODELS:
         raise HTTPException(status_code=422, detail="Unsupported effect model")
     if effect.publish_status == "published" and effect.is_enabled and body.is_enabled:
-        _require_variant_compatible(
-            effect, _require_category(session, effect.category_id), body
-        )
+        category = _require_category(session, effect.category_id)
+        _require_variant_compatible(effect, category, body)
+        if category.slug in CREATIVE_CATEGORY_SLUGS:
+            raise HTTPException(
+                status_code=422,
+                detail="Creative launch requires exactly one enabled variant",
+            )
     variant = AppEffectVariant(effect_id=effect.id, **body.model_dump())
     session.add(variant)
     try:
