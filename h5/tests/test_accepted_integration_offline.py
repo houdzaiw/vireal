@@ -192,6 +192,12 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 return node
 
             def visit_FunctionDef(self, node):
+                if node.name == "_validate_account_deletion_intake":
+                    policy = ast.unparse(node)
+                    checker.assertIn("self.APP_PUBLIC_REGISTRATION_ENABLED", policy)
+                    checker.assertIn("self.APP_ACCOUNT_DELETION_DAYS", policy)
+                    checker.assertIn("self.APP_ACCOUNT_DELETION_RETENTION_NOTICE", policy)
+                    return None
                 if node.name in {"_validate_pilot_emails", "pilot_configuration_safe"}:
                     return None
                 return self.generic_visit(node)

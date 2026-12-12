@@ -187,6 +187,18 @@ class Settings(BaseSettings):
         default=10.0, ge=0.1, le=30.0, allow_inf_nan=False
     )
 
+    @model_validator(mode="after")
+    def _validate_account_deletion_intake(self) -> Self:
+        if self.ENVIRONMENT == "production" and self.APP_PUBLIC_REGISTRATION_ENABLED:
+            if (
+                self.APP_ACCOUNT_DELETION_DAYS is None
+                or not (self.APP_ACCOUNT_DELETION_RETENTION_NOTICE or "").strip()
+            ):
+                raise ValueError(
+                    "Public registration requires an approved account deletion timeline and retention notice"
+                )
+        return self
+
     @field_validator("APP_EFFECT_MAX_DURATION_SECONDS", mode="before")
     @classmethod
     def _parse_effect_duration_release_gate(cls, value: int | str) -> int:
