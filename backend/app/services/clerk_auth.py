@@ -2,6 +2,7 @@ import json
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Literal
+from urllib.parse import quote
 
 import httpx
 import jwt
@@ -188,6 +189,12 @@ class ClerkAuthService:
     def revoke_session(self, session_id: str) -> None:
         self._request("POST", f"/sessions/{session_id}/revoke")
 
+    def delete_user(self, subject: str) -> None:
+        """Remove a Clerk identity after local account cleanup is complete."""
+        if not subject:
+            raise ClerkAPIError("Clerk user subject is required")
+        self._request("DELETE", f"/users/{quote(subject, safe='')}")
+
     def _request(
         self,
         method: str,
@@ -207,6 +214,8 @@ class ClerkAuthService:
                 timeout=10.0,
             )
             response.raise_for_status()
+            if response.status_code == 204:
+                return {}
             return response.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise ClerkAPIError("Unable to communicate with Clerk") from exc

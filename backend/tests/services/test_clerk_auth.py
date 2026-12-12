@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -10,10 +11,53 @@ from app.core.config import (
     settings,
 )
 from app.services.clerk_auth import (
+    ClerkAPIError,
     ClerkAuthenticationError,
     ClerkAuthService,
     get_clerk_auth_service,
 )
+
+
+def test_delete_user_calls_clerk_backend_only_for_exact_subject(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, _private_key = build_service(monkeypatch)
+    calls: list[tuple[str, str]] = []
+
+    def request(method: str, path: str) -> dict[str, object]:
+        calls.append((method, path))
+        return {}
+
+    monkeypatch.setattr(service, "_request", request)
+
+    service.delete_user("user_123")
+    assert calls == [("DELETE", "/users/user_123")]
+    service.delete_user("user_123/other?admin=true")
+    assert calls[-1] == ("DELETE", "/users/user_123%2Fother%3Fadmin%3Dtrue")
+    with pytest.raises(ClerkAPIError, match="subject is required"):
+        service.delete_user("")
+    assert len(calls) == 2
+
+
+def test_clerk_delete_accepts_empty_success_and_rejects_provider_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, _private_key = build_service(monkeypatch)
+
+    def empty_success(_method: str, _url: str, **_kwargs: object) -> httpx.Response:
+        return httpx.Response(204, request=httpx.Request("DELETE", _url))
+
+    monkeypatch.setattr(httpx, "request", empty_success)
+    service.delete_user("user_123")
+
+    def provider_error(_method: str, _url: str, **_kwargs: object) -> httpx.Response:
+        return httpx.Response(
+            503, json={"errors": []}, request=httpx.Request("DELETE", _url)
+        )
+
+    monkeypatch.setattr(httpx, "request", provider_error)
+    with pytest.raises(ClerkAPIError, match="Unable to communicate"):
+        service.delete_user("user_123")
 
 
 class StaticSigningKey:
