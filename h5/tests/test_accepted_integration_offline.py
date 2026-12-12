@@ -538,6 +538,9 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "backend/app/api/routes/app_users.py",
                 "backend/app/api/routes/app_contents.py",
                 "backend/app/services/account_deletion.py",
+                # Resolving a payment case cannot release a separate account
+                # deletion hold and reopen checkout.
+                "backend/app/services/paypal_orders.py",
                 "backend/app/alembic/versions/9d2e4f6a8b0c_account_deletion_requests.py",
                 "backend/tests/api/routes/test_account_deletion_requests.py",
                 "backend/tests/api/routes/test_app_users_contents.py",

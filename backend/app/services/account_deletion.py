@@ -33,6 +33,19 @@ def get_deletion_request(
     ).first()
 
 
+def lock_user_without_pending_deletion(session: Session, app_user: AppUser) -> AppUser:
+    """Serialize a new write with deletion intake on the shared user row."""
+    locked = session.exec(
+        select(AppUser)
+        .where(AppUser.id == app_user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one()
+    if get_deletion_request(session, locked.id) is not None:
+        raise HTTPException(409, "Account deletion is pending")
+    return locked
+
+
 def create_deletion_request(
     session: Session, app_user: AppUser
 ) -> AppAccountDeletionRequest:
@@ -46,6 +59,11 @@ def create_deletion_request(
     ).one()
     existing = get_deletion_request(session, locked.id)
     if existing is not None:
+        if not locked.payment_hold:
+            locked.payment_hold = True
+            locked.updated_at = datetime.now(UTC)
+            session.add(locked)
+            session.commit()
         return existing
 
     policy = deletion_policy()

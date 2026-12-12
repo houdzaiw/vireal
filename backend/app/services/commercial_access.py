@@ -462,11 +462,11 @@ def lock_commercial_user(session: Session, user: AppUser) -> AppUser:
     ).one()
     if locked.status != "active" or locked.deleted_at is not None:
         raise HTTPException(403, "Inactive app user")
-    if locked.payment_hold:
-        from app.services.account_deletion import get_deletion_request
+    from app.services.account_deletion import get_deletion_request
 
-        if get_deletion_request(session, locked.id) is not None:
-            raise HTTPException(409, "Account deletion is pending")
+    if get_deletion_request(session, locked.id) is not None:
+        raise HTTPException(409, "Account deletion is pending")
+    if locked.payment_hold:
         raise HTTPException(
             409,
             "Payment account is under review; contact support / 支付账户审核中，请联系客服",

@@ -1,14 +1,17 @@
 import uuid
 from datetime import datetime
+from typing import cast
 
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.core.config import settings
-from app.models import AppUser
+from app.models import AppOrder, AppPaymentCase, AppUser, User
 from app.services.commercial_access import lock_commercial_user
+from app.services.paypal_client import PayPalClient
+from app.services.paypal_orders import resolve_case
 from tests.utils.app_user import app_authentication_headers
 
 
@@ -88,6 +91,28 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
         lock_commercial_user(db, user)
     db.rollback()
 
+    # Even if an older code path clears the cached hold, the durable request
+    # itself blocks both commerce and new public content.
+    user.payment_hold = False
+    db.add(user)
+    db.commit()
+    assert (
+        client.post(
+            f"{settings.API_V1_STR}/app/contents/",
+            headers=headers,
+            json={"text": "late post", "image_urls": []},
+        ).status_code
+        == 409
+    )
+    with pytest.raises(HTTPException, match="Account deletion is pending"):
+        lock_commercial_user(db, user)
+    db.rollback()
+    repeated = client.post(path, headers=headers, json={"confirm": True})
+    assert repeated.status_code == 200 and repeated.json() == receipt
+    db.expire_all()
+    repaired_user = db.get(AppUser, user_id)
+    assert repaired_user is not None and repaired_user.payment_hold
+
     queue = client.get(
         f"{settings.API_V1_STR}/admin/app/account-deletion-requests",
         headers=superuser_token_headers,
@@ -105,3 +130,35 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
     )
     assert open_queue.status_code == 200
     assert any(entry["id"] == receipt["id"] for entry in open_queue.json()["data"])
+
+    # A later payment reconciliation may close its own hold, but cannot lift
+    # the independent deletion hold and admit new charges.
+    order = AppOrder(app_user_id=user_id, provider="apple", product_id="test-item")
+    db.add(order)
+    db.flush()
+    case = AppPaymentCase(
+        order_id=order.id,
+        app_user_id=user_id,
+        kind="refund",
+        external_id="synthetic-refund",
+        required_coins=0,
+    )
+    db.add(case)
+    db.commit()
+    admin = db.exec(select(User).where(User.is_superuser)).first()
+    assert admin is not None
+    resolve_case(
+        db,
+        case.id,
+        resolution="recover",
+        reason="synthetic refund reconciliation",
+        admin_id=admin.id,
+        client=cast(PayPalClient, object()),
+    )
+    db.commit()
+    db.expire_all()
+    user = db.get(AppUser, user_id)
+    assert user is not None and user.payment_hold
+    with pytest.raises(HTTPException, match="Account deletion is pending"):
+        lock_commercial_user(db, user)
+    db.rollback()
