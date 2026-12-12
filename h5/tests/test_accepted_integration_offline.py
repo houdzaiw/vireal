@@ -44,6 +44,17 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
 
         class UndoPilot(ast.NodeTransformer):
             def visit_ImportFrom(self, node):
+                if node.module == "app.api.routes.app_catalog":
+                    self_outer.assertEqual(
+                        [alias.name for alias in node.names],
+                        ["public_launch_catalog_available"],
+                    )
+                    return None
+                if node.module == "app.services.resource_limits":
+                    self_outer.assertEqual(
+                        [alias.name for alias in node.names], ["admission_available"]
+                    )
+                    return None
                 return (
                     None
                     if node.module
@@ -62,6 +73,16 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 return self.generic_visit(node)
 
             def visit_If(self, node):
+                if (
+                    ast.unparse(node.test)
+                    == "not _public_recharge_supply_available(session)"
+                ):
+                    self_outer.assertEqual(len(node.body), 1)
+                    self_outer.assertEqual(
+                        ast.unparse(node.body[0]),
+                        "raise HTTPException(503, 'Generation supply is unavailable; new recharge is paused')",
+                    )
+                    return None
                 # Approved conservative retry protection: an unknown provider
                 # submission no longer gets another paid create attempt.
                 if ast.unparse(node.test) == "order.provider_order_id is None":
@@ -81,7 +102,10 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 return node
 
             def visit_FunctionDef(self, node):
-                if node.name == "payment_config":
+                if node.name in {
+                    "payment_config",
+                    "_public_recharge_supply_available",
+                }:
                     return None
                 if node.name == "capture_paypal_order":
                     node.args.args = [
