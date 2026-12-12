@@ -30,6 +30,7 @@ class PublicAvailabilityOfflineTests(unittest.TestCase):
         pilot_mode=False,
         pilot_member=False,
         budget=True,
+        supply=True,
     ):
         path = (
             Path(__file__).resolve().parents[2] / "backend/app/api/routes/app_paypal.py"
@@ -69,6 +70,7 @@ class PublicAvailabilityOfflineTests(unittest.TestCase):
             "UTC": UTC,
             "settings": settings,
             "new_business_available": lambda _: budget,
+            "_public_recharge_supply_available": lambda _: supply,
             "pilot_enabled": lambda: pilot_mode,
             "pilot_user": lambda *_: object() if pilot_member else None,
             "global_real_count": lambda **_: 0,
@@ -107,6 +109,12 @@ class PublicAvailabilityOfflineTests(unittest.TestCase):
 
     def test_disabled_submission_gate_remains_false_even_with_signup_and_recharge(self):
         data = self.config(signup=True, recharge=True)
+        self.assertIs(data["uploads_enabled"], False)
+        self.assertIs(data["generation_enabled"], False)
+
+    def test_missing_public_supply_hides_recharge_and_generation(self):
+        data = self.config(enabled=True, recharge=True, supply=False)
+        self.assertIs(data["recharge_enabled"], False)
         self.assertIs(data["uploads_enabled"], False)
         self.assertIs(data["generation_enabled"], False)
 
