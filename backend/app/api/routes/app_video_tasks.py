@@ -28,6 +28,7 @@ from app.models import (
     AppVideoTasksPublic,
     Message,
 )
+from app.services.account_deletion import get_deletion_request
 from app.services.coin_wallet import (
     CoinBalanceError,
     adjust_coin_balance,
@@ -123,6 +124,7 @@ def _serialize_video_task(
         and task.status == "succeeded"
         and task.output_object_key
         and task.expires_at > now
+        and get_deletion_request(session, task.app_user_id) is None
     ):
         try:
             expires_in = max(
@@ -755,6 +757,8 @@ def download_video_task(
     task = _get_task_for_user(
         session=session, current_app_user=current_app_user, task_id=task_id
     )
+    if get_deletion_request(session, current_app_user.id) is not None:
+        raise HTTPException(410, "Video is unavailable during account deletion")
     if (
         task.deleted_at is not None
         or task.status == "expired"

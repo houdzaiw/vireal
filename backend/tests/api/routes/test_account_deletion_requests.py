@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import pytest
@@ -8,8 +8,17 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app.core.config import settings
-from app.models import AppOrder, AppPaymentCase, AppUser, User
+from app.models import (
+    AppGeneration,
+    AppOrder,
+    AppPaymentCase,
+    AppUpload,
+    AppUser,
+    AppVideoTask,
+    User,
+)
 from app.services.commercial_access import lock_commercial_user
+from app.services.media_grants import live_object
 from app.services.paypal_client import PayPalClient
 from app.services.paypal_orders import resolve_case
 from tests.utils.app_user import app_authentication_headers
@@ -162,3 +171,109 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
     with pytest.raises(HTTPException, match="Account deletion is pending"):
         lock_commercial_user(db, user)
     db.rollback()
+
+
+def test_deletion_request_immediately_hides_public_content_and_media(
+    client: TestClient,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers, login_data = app_authentication_headers(client=client)
+    user_id = uuid.UUID(login_data["app_user"]["id"])
+    content = client.post(
+        f"{settings.API_V1_STR}/app/contents/",
+        headers=headers,
+        json={"text": "remove from public view", "image_urls": []},
+    )
+    assert content.status_code == 200
+    content_id = content.json()["id"]
+
+    now = datetime.now(UTC)
+    image_key = f"images/{user_id}/synthetic.png"
+    video_key = f"videos/{user_id}/synthetic.mp4"
+    upload = AppUpload(
+        app_user_id=user_id,
+        url=f"/uploads/{image_key}",
+        object_key=image_key,
+        content_type="image/png",
+        size=32,
+        expires_at=now + timedelta(hours=1),
+    )
+    db.add(upload)
+    task = AppVideoTask(
+        app_user_id=user_id,
+        idempotency_key="deletion-media-test",
+        template_id="test",
+        upload_ids_json="[]",
+        model="minimax/video-01",
+        duration=5,
+        seed=1,
+        status="succeeded",
+        output_object_key=video_key,
+        expires_at=now + timedelta(hours=1),
+    )
+    db.add(task)
+    generation = AppGeneration(
+        app_user_id=user_id,
+        kind="video",
+        model="legacy",
+        status="succeeded",
+        prompt="legacy work",
+        output_url="https://example.invalid/legacy.mp4",
+    )
+    db.add(generation)
+    db.commit()
+    assert live_object(db, image_key, now)
+    assert live_object(db, video_key, now)
+    feed_path = f"{settings.API_V1_STR}/app/contents/feed"
+    detail_path = f"{settings.API_V1_STR}/app/contents/{content_id}"
+    assert any(
+        item["id"] == content_id
+        for item in client.get(feed_path, headers=headers).json()["data"]
+    )
+    assert client.get(detail_path, headers=headers).status_code == 200
+    generations_path = f"{settings.API_V1_STR}/app/generations/"
+    assert client.get(generations_path, headers=headers).json()["count"] == 1
+
+    monkeypatch.setattr(settings, "APP_ACCOUNT_DELETION_DAYS", 14)
+    monkeypatch.setattr(
+        settings, "APP_ACCOUNT_DELETION_RETENTION_NOTICE", "Payment records retained."
+    )
+    request = client.post(
+        f"{settings.API_V1_STR}/app/users/me/deletion-request",
+        headers=headers,
+        json={"confirm": True},
+    )
+    assert request.status_code == 200
+    assert not any(
+        item["id"] == content_id
+        for item in client.get(feed_path, headers=headers).json()["data"]
+    )
+    assert client.get(detail_path, headers=headers).status_code == 404
+    assert client.get(generations_path, headers=headers).json()["count"] == 0
+    assert (
+        client.get(f"{generations_path}{generation.id}", headers=headers).status_code
+        == 404
+    )
+    task_path = f"{settings.API_V1_STR}/app/video-tasks/{task.id}"
+    task_response = client.get(task_path, headers=headers)
+    assert task_response.status_code == 200
+    assert task_response.json()["playback_url"] is None
+    assert client.get(f"{task_path}/download", headers=headers).status_code == 410
+    assert (
+        client.get(
+            f"{settings.API_V1_STR}/app/uploads/{upload.id}/content",
+            headers=headers,
+        ).status_code
+        == 410
+    )
+    assert (
+        client.get(
+            f"{settings.API_V1_STR}/app/uploads/images/{user_id}/synthetic.png/content",
+            headers=headers,
+        ).status_code
+        == 404
+    )
+    db.expire_all()
+    assert not live_object(db, image_key, datetime.now(UTC))
+    assert not live_object(db, video_key, datetime.now(UTC))

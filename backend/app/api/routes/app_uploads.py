@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.deps import CurrentAppUser, SessionDep
 from app.core.config import settings
 from app.models import AppEffect, AppUpload, AppUploadPublic
+from app.services.account_deletion import get_deletion_request
 from app.services.commercial_access import (
     lock_commercial_user,
 )
@@ -121,7 +122,11 @@ def read_owned_upload_content(
     upload = session.get(AppUpload, upload_id)
     if upload is None or upload.app_user_id != current_app_user.id:
         raise HTTPException(404, "Image upload not found")
-    if upload.status != "active" or upload.expires_at <= datetime.now(UTC):
+    if (
+        upload.status != "active"
+        or upload.expires_at <= datetime.now(UTC)
+        or get_deletion_request(session, current_app_user.id) is not None
+    ):
         raise HTTPException(410, "Image upload is unavailable")
     try:
         image = get_image_storage().read_app_image(upload.url)
@@ -149,6 +154,8 @@ def _get_active_upload(
         )
     ).first()
     if upload is None:
+        raise HTTPException(status_code=404, detail="Image upload not found")
+    if get_deletion_request(session, current_app_user.id) is not None:
         raise HTTPException(status_code=404, detail="Image upload not found")
     return upload
 

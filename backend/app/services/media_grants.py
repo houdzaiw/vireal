@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.db import engine
 from app.models import AppManagedMediaAsset, AppUpload, AppVideoTask, AppVideoTaskReport
 from app.models_resources import AppMediaReadGrant
+from app.services.account_deletion import get_deletion_request
 from app.services.resource_limits import charge, locked_policy, unavailable
 
 AUDIENCE = "vireal-metered-media"
@@ -25,6 +26,7 @@ def live_object(session: Session, key: str, now: datetime) -> bool:
             upload.status == "active"
             and upload.deleted_at is None
             and upload.expires_at > now
+            and get_deletion_request(session, upload.app_user_id) is None
         )
     task = session.exec(
         select(AppVideoTask).where(AppVideoTask.output_object_key == key)
@@ -42,6 +44,7 @@ def live_object(session: Session, key: str, now: datetime) -> bool:
             and task.deleted_at is None
             and task.expires_at > now
             and report is None
+            and get_deletion_request(session, task.app_user_id) is None
         )
     asset = session.exec(
         select(AppManagedMediaAsset).where(AppManagedMediaAsset.object_key == key)

@@ -537,6 +537,9 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 # admin access removal and requires a configured retention policy.
                 "backend/app/api/routes/app_users.py",
                 "backend/app/api/routes/app_contents.py",
+                # Public feed and detail suppress content after its author
+                # requests deletion; administrative review remains available.
+                "backend/app/crud.py",
                 "backend/app/services/account_deletion.py",
                 # Resolving a payment case cannot release a separate account
                 # deletion hold and reopen checkout.
