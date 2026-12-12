@@ -50,11 +50,11 @@ export function AppUserActionsMenu({ user }: AppUserActionsMenuProps) {
         />
         <ConfirmMenuAction
           icon={Trash2}
-          label="Delete User"
-          title="Delete App User"
-          description="This soft deletes the App user. The user will disappear from default lists and cannot use App APIs."
-          confirmLabel="Delete"
-          successMessage="App user deleted successfully"
+          label="Remove From App"
+          title="Disable App User Access"
+          description="This removes the user from default lists and blocks App API access. Personal data, media, and payment records are retained. This does not fulfill an account deletion request."
+          confirmLabel="Disable Access"
+          successMessage="App user access disabled; account data retained"
           queryKey="admin-app-users"
           variant="destructive"
           onSuccess={() => setOpen(false)}

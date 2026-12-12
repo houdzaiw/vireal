@@ -345,7 +345,7 @@ def delete_app_user(
             "revocation_error": revocation_error,
         },
     )
-    return Message(message="App user deleted successfully")
+    return Message(message="App user access disabled; account data retained")
 
 
 @router.get("/contents", response_model=AppContentsAdminPublic)

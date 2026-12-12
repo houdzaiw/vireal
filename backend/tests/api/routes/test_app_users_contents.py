@@ -337,6 +337,9 @@ def test_admin_list_and_soft_delete_app_user(
     )
 
     assert delete_response.status_code == 200
+    assert delete_response.json()["message"] == (
+        "App user access disabled; account data retained"
+    )
     assert all(
         item["id"] != app_user["id"] for item in default_list_response.json()["data"]
     )
