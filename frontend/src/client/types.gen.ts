@@ -4588,7 +4588,7 @@ export type adminAppReadAccountDeletionRequestsData = {
         /**
          * Status
          */
-        status?: 'requested' | 'processing' | 'completed' | null;
+        status?: 'open' | 'requested' | 'processing' | 'completed' | null;
     };
     url: '/api/v1/admin/app/account-deletion-requests';
 };

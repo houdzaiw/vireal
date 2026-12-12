@@ -1,5 +1,6 @@
 import {
   Briefcase,
+  ClipboardList,
   Coins,
   Film,
   FolderKanban,
@@ -40,6 +41,11 @@ export function AppSidebar() {
         ...baseItems,
         { icon: Users, title: "Admin", path: "/admin" },
         { icon: Smartphone, title: "App Users", path: "/app-users" },
+        {
+          icon: ClipboardList,
+          title: "Account Deletion",
+          path: "/account-deletion",
+        },
         {
           icon: FolderKanban,
           title: "Effect Categories",

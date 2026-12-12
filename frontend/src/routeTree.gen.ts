@@ -16,6 +16,7 @@ import { Route as RecoverPasswordRouteImport } from './routes/recover-password'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
+import { Route as LayoutAccountDeletionRouteImport } from './routes/_layout/account-deletion'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutAppConfigsRouteImport } from './routes/_layout/app-configs'
 import { Route as LayoutAppContentsRouteImport } from './routes/_layout/app-contents'
@@ -63,6 +64,11 @@ const SignupRoute = SignupRouteImport.update({
 const LayoutIndexRoute = LayoutIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutAccountDeletionRoute = LayoutAccountDeletionRouteImport.update({
+  id: '/account-deletion',
+  path: '/account-deletion',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutAdminRoute = LayoutAdminRouteImport.update({
@@ -143,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/recover-password': typeof RecoverPasswordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/account-deletion': typeof LayoutAccountDeletionRoute
   '/admin': typeof LayoutAdminRoute
   '/app-configs': typeof LayoutAppConfigsRoute
   '/app-contents': typeof LayoutAppContentsRoute
@@ -164,6 +171,7 @@ export interface FileRoutesByTo {
   '/recover-password': typeof RecoverPasswordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/account-deletion': typeof LayoutAccountDeletionRoute
   '/admin': typeof LayoutAdminRoute
   '/app-configs': typeof LayoutAppConfigsRoute
   '/app-contents': typeof LayoutAppContentsRoute
@@ -188,6 +196,7 @@ export interface FileRoutesById {
   '/recover-password': typeof RecoverPasswordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/_layout/account-deletion': typeof LayoutAccountDeletionRoute
   '/_layout/admin': typeof LayoutAdminRoute
   '/_layout/app-configs': typeof LayoutAppConfigsRoute
   '/_layout/app-contents': typeof LayoutAppContentsRoute
@@ -213,6 +222,7 @@ export interface FileRouteTypes {
     | '/recover-password'
     | '/reset-password'
     | '/signup'
+    | '/account-deletion'
     | '/admin'
     | '/app-configs'
     | '/app-contents'
@@ -234,6 +244,7 @@ export interface FileRouteTypes {
     | '/recover-password'
     | '/reset-password'
     | '/signup'
+    | '/account-deletion'
     | '/admin'
     | '/app-configs'
     | '/app-contents'
@@ -257,6 +268,7 @@ export interface FileRouteTypes {
     | '/recover-password'
     | '/reset-password'
     | '/signup'
+    | '/_layout/account-deletion'
     | '/_layout/admin'
     | '/_layout/app-configs'
     | '/_layout/app-contents'
@@ -332,6 +344,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof LayoutIndexRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/account-deletion': {
+      id: '/_layout/account-deletion'
+      path: '/account-deletion'
+      fullPath: '/account-deletion'
+      preLoaderRoute: typeof LayoutAccountDeletionRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/admin': {
@@ -436,6 +455,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface LayoutRouteChildren {
+  LayoutAccountDeletionRoute: typeof LayoutAccountDeletionRoute
   LayoutAdminRoute: typeof LayoutAdminRoute
   LayoutAppConfigsRoute: typeof LayoutAppConfigsRoute
   LayoutAppContentsRoute: typeof LayoutAppContentsRoute
@@ -454,6 +474,7 @@ interface LayoutRouteChildren {
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
+  LayoutAccountDeletionRoute: LayoutAccountDeletionRoute,
   LayoutAdminRoute: LayoutAdminRoute,
   LayoutAppConfigsRoute: LayoutAppConfigsRoute,
   LayoutAppContentsRoute: LayoutAppContentsRoute,

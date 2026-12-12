@@ -98,3 +98,10 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
         entry["id"] == receipt["id"] and entry["app_user_id"] == str(user_id)
         for entry in queue.json()["data"]
     )
+    open_queue = client.get(
+        f"{settings.API_V1_STR}/admin/app/account-deletion-requests",
+        headers=superuser_token_headers,
+        params={"status": "open"},
+    )
+    assert open_queue.status_code == 200
+    assert any(entry["id"] == receipt["id"] for entry in open_queue.json()["data"])

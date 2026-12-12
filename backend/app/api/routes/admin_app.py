@@ -75,10 +75,15 @@ def read_account_deletion_requests(
     session: SessionDep,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
-    status: Literal["requested", "processing", "completed"] | None = None,
+    status: Literal["open", "requested", "processing", "completed"] | None = None,
 ) -> AppAccountDeletionRequestsPublic:
     """Expose the manual fulfillment queue only to the protected admin API."""
-    filters = [AppAccountDeletionRequest.status == status] if status else []
+    if status == "open":
+        filters = [AppAccountDeletionRequest.status != "completed"]
+    elif status:
+        filters = [AppAccountDeletionRequest.status == status]
+    else:
+        filters = []
     count = session.exec(
         select(func.count()).select_from(AppAccountDeletionRequest).where(*filters)
     ).one()
