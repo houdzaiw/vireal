@@ -19,6 +19,7 @@ AUTH_ENTRY = PROTOTYPE.parent / "vireal-auth.js"
 VERIFY_SCRIPT = ROOT.parent / "scripts" / "verify-production.sh"
 CONTRACT_SCRIPT = ROOT.parent / "scripts" / "verify-release-contract.py"
 REVIEWED_COMMIT = "a" * 40
+MONITOR_TOKEN = "local-release-monitor-token-1234567890"
 
 
 def launch_catalog():
@@ -103,6 +104,8 @@ class ProductionEdgeCheckTests(unittest.TestCase):
         expected_slugs="",
         image_media="206 image/png",
         video_media="206 video/mp4",
+        monitor=None,
+        monitor_token=MONITOR_TOKEN,
     ):
         # Export a shell curl stub so no real service or credential is used.
         curl_stub = r"""
@@ -122,6 +125,11 @@ curl() {
       printf '%s' "$TEST_VIDEO_MEDIA" ;;
     https://api.example.com/api/v1/app/paypal/config)
       printf '%s' "$TEST_COMMERCE" ;;
+    https://api.example.com/api/v1/operations/monitor)
+      [[ "${*}" == *"--config -"* ]] || return 8
+      monitor_config="$(cat)"
+      [[ "$monitor_config" == "header = \"Authorization: Bearer $TEST_MONITOR_TOKEN\"" ]] || return 8
+      printf '%s' "$TEST_MONITOR" ;;
     https://api.example.com/api/v1/app/wallet|https://api.example.com/api/v1/app/video-tasks/00000000-0000-0000-0000-000000000000/download)
       printf '%s' "$TEST_PROTECTED_STATUS" ;;
     https://api.example.com/docs)
@@ -164,6 +172,19 @@ bash "$1"
                 "TEST_COMMERCE": json.dumps(
                     commerce if commerce is not None else launch_commerce()
                 ),
+                "TEST_MONITOR": json.dumps(
+                    monitor
+                    if monitor is not None
+                    else {
+                        "database_available": True,
+                        "monitoring_required": True,
+                        "new_business_available": True,
+                        "worker_recent": True,
+                        "backup_recent": True,
+                    }
+                ),
+                "TEST_MONITOR_TOKEN": monitor_token,
+                "OPS_MONITOR_READ_TOKEN": monitor_token,
                 "TEST_PAYPAL_STATUS": paypal_status,
                 "TEST_PROTECTED_STATUS": str(protected_status),
             },
@@ -281,6 +302,41 @@ bash "$1"
                     video_media=broken_video,
                 )
                 self.assertNotEqual(failed.returncode, 0)
+
+    def test_creative_public_requires_private_operational_readiness(self):
+        opened = {
+            **launch_commerce(),
+            "registration_enabled": True,
+            "recharge_enabled": True,
+            "uploads_enabled": True,
+            "generation_enabled": True,
+            "client_id": "public-client-id",
+        }
+        common = {
+            "docs_status": 403,
+            "catalog": creative_catalog(),
+            "commerce": opened,
+            "release_mode": "creative-public",
+            "expected_slugs": "character-wave-1",
+        }
+        self.assertNotEqual(
+            self.run_edge_check(**common, monitor_token="").returncode, 0
+        )
+        healthy = {
+            "database_available": True,
+            "monitoring_required": True,
+            "new_business_available": True,
+            "worker_recent": True,
+            "backup_recent": True,
+        }
+        for field in healthy:
+            with self.subTest(field=field):
+                failed = self.run_edge_check(
+                    **common, monitor={**healthy, field: False}
+                )
+                self.assertNotEqual(failed.returncode, 0)
+        passed = self.run_edge_check(**common)
+        self.assertEqual(passed.returncode, 0, passed.stderr)
 
 
 class ReleaseContractTests(unittest.TestCase):

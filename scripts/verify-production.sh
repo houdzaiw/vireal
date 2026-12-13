@@ -115,6 +115,22 @@ echo "Checking the observable PayPal/recharge contract"
 fetch --fail --silent --show-error "$api_url/api/v1/app/paypal/config" \
   | "$python_bin" "$script_dir/verify-release-contract.py" commerce "$release_mode"
 
+if [[ "$release_mode" == "creative-public" ]]; then
+  echo "Checking private operational readiness"
+  monitor_token="${OPS_MONITOR_READ_TOKEN:-}"
+  if [[ ${#monitor_token} -lt 24 || ${#monitor_token} -gt 256 || ! "$monitor_token" =~ ^[A-Za-z0-9._~+/=-]+$ ]]; then
+    echo "OPS_MONITOR_READ_TOKEN must be a configured opaque monitor token" >&2
+    exit 1
+  fi
+  # Pass the credential through curl's stdin config, not argv or diagnostic output.
+  monitor_body="$(printf 'header = "Authorization: Bearer %s"\n' "$monitor_token" \
+    | fetch --fail --silent --show-error --config - \
+      "$api_url/api/v1/operations/monitor")"
+  printf '%s' "$monitor_body" \
+    | "$python_bin" "$script_dir/verify-release-contract.py" monitor "$release_mode"
+  unset monitor_body monitor_token
+fi
+
 echo "Checking production authentication and documentation policy"
 # Do not POST a valid device-login payload: a misconfigured older backend could
 # create an account during a supposed read-only release check.

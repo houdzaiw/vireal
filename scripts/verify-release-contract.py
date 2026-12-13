@@ -1,4 +1,4 @@
-"""Validate public release response data without credentials.
+"""Validate bounded release response data without printing sensitive values.
 
 This checks observable contracts, not merchant approval, media rights, deployment
 configuration or genuine payment/generation acceptance. Never print response data.
@@ -220,9 +220,22 @@ def validate_commerce(data: Any, mode: str) -> None:
             )
 
 
+def validate_monitor(data: Any, mode: str) -> None:
+    require(mode == "creative-public", "Monitor check requires public creative mode")
+    require(isinstance(data, dict), "Monitor response must be an object")
+    for field in (
+        "database_available",
+        "monitoring_required",
+        "new_business_available",
+        "worker_recent",
+        "backup_recent",
+    ):
+        require(data.get(field) is True, f"Operational readiness missing: {field}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("contract", choices=("catalog", "commerce"))
+    parser.add_argument("contract", choices=("catalog", "commerce", "monitor"))
     parser.add_argument(
         "mode", choices=("closed", "public", "creative-closed", "creative-public")
     )
@@ -242,7 +255,9 @@ def main() -> int:
         require(len(raw) <= 2 * 1024 * 1024, "Release response is too large")
         data = json.loads(raw)
         validator = (
-            validate_creative_catalog
+            validate_monitor
+            if args.contract == "monitor"
+            else validate_creative_catalog
             if args.contract == "catalog" and args.mode.startswith("creative-")
             else validate_catalog
             if args.contract == "catalog"
