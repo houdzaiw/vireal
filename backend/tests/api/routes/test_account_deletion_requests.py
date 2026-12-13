@@ -160,10 +160,19 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
     assert inventory.json()["app_user_id"] == str(user_id)
     assert inventory.json()["counts"]["identities"] == 0
     assert inventory.json()["counts"]["orders"] == 0
+    assert inventory.json()["counts"]["inflight_video_tasks"] == 0
+    assert inventory.json()["counts"]["open_payment_cases"] == 0
+    assert inventory.json()["counts"]["upload_object_keys"] == 0
+    assert inventory.json()["counts"]["video_output_object_keys"] == 0
 
     # A later payment reconciliation may close its own hold, but cannot lift
     # the independent deletion hold and admit new charges.
-    order = AppOrder(app_user_id=user_id, provider="apple", product_id="test-item")
+    order = AppOrder(
+        app_user_id=user_id,
+        provider="apple",
+        product_id="test-item",
+        next_reconcile_at=datetime.now(UTC),
+    )
     db.add(order)
     db.flush()
     case = AppPaymentCase(
@@ -179,6 +188,8 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
     assert inventory.status_code == 200
     assert inventory.json()["counts"]["orders"] == 1
     assert inventory.json()["counts"]["payment_cases"] == 1
+    assert inventory.json()["counts"]["orders_scheduled_for_reconciliation"] == 1
+    assert inventory.json()["counts"]["open_payment_cases"] == 1
     admin = db.exec(select(User).where(User.is_superuser)).first()
     assert admin is not None
     resolve_case(
@@ -190,6 +201,9 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
         client=cast(PayPalClient, object()),
     )
     db.commit()
+    inventory = client.get(inventory_path, headers=superuser_token_headers)
+    assert inventory.status_code == 200
+    assert inventory.json()["counts"]["open_payment_cases"] == 0
     db.expire_all()
     user = db.get(AppUser, user_id)
     assert user is not None and user.payment_hold
@@ -280,6 +294,9 @@ def test_deletion_request_immediately_hides_public_content_and_media(
     assert inventory.json()["counts"]["uploads"] == 1
     assert inventory.json()["counts"]["video_tasks"] == 1
     assert inventory.json()["counts"]["generations"] == 1
+    assert inventory.json()["counts"]["upload_object_keys"] == 1
+    assert inventory.json()["counts"]["video_output_object_keys"] == 1
+    assert inventory.json()["counts"]["inflight_video_tasks"] == 0
     assert not any(
         item["id"] == content_id
         for item in client.get(feed_path, headers=headers).json()["data"]

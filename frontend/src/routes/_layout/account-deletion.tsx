@@ -49,6 +49,11 @@ const inventoryLabels: Record<string, string> = {
   order_events: "Order events",
   payment_cases: "Payment cases",
   paypal_replacements: "PayPal replacements",
+  inflight_video_tasks: "Video tasks still running",
+  open_payment_cases: "Payment cases still open",
+  orders_scheduled_for_reconciliation: "Orders awaiting reconciliation",
+  upload_object_keys: "Upload object keys to check",
+  video_output_object_keys: "Video output object keys to check",
 }
 
 const columns = (
@@ -215,8 +220,9 @@ function AccountDeletionQueue() {
             </Button>
           </div>
           <p className="mb-3 text-sm text-muted-foreground">
-            Read-only database counts. Review retention rules and external
-            storage before completing deletion.
+            Read-only database counts. The running, open, reconciliation and
+            object-key counts overlap the totals above. Verify provider state,
+            retention rules and external storage before completing deletion.
           </p>
           {inventory.isPending ? (
             <p className="text-muted-foreground">Loading counts...</p>

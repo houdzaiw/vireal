@@ -195,6 +195,32 @@ def read_account_deletion_inventory(
             .join(AppOrder)
             .where(AppOrder.app_user_id == app_user_id)
         ).one(),
+        # These are subsets of the totals above. They identify work that must
+        # settle before any account/media cleanup can be marked complete.
+        "inflight_video_tasks": count_rows(
+            AppVideoTask,
+            AppVideoTask.app_user_id == app_user_id,
+            col(AppVideoTask.status).in_(("submitting", "pending", "processing")),
+        ),
+        "open_payment_cases": count_rows(
+            AppPaymentCase,
+            AppPaymentCase.app_user_id == app_user_id,
+            AppPaymentCase.status != "resolved",
+        ),
+        "orders_scheduled_for_reconciliation": count_rows(
+            AppOrder,
+            AppOrder.app_user_id == app_user_id,
+            col(AppOrder.next_reconcile_at).is_not(None),
+        ),
+        "upload_object_keys": count_rows(
+            AppUpload,
+            AppUpload.app_user_id == app_user_id,
+        ),
+        "video_output_object_keys": count_rows(
+            AppVideoTask,
+            AppVideoTask.app_user_id == app_user_id,
+            col(AppVideoTask.output_object_key).is_not(None),
+        ),
     }
     return AppAccountDeletionInventoryPublic(
         request_id=request.id, app_user_id=app_user_id, counts=counts
