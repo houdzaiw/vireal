@@ -3,7 +3,7 @@ import uuid
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlmodel import SQLModel, col, select
 
 from app import crud
@@ -64,6 +64,7 @@ from app.models import (
     Message,
     User,
 )
+from app.models_resources import AppMediaReadGrant
 from app.services.app_identity import identity_providers, revoke_local_app_sessions
 from app.services.clerk_auth import ClerkAPIError, get_clerk_auth_service
 from app.services.paypal_client import PayPalError, get_paypal_client
@@ -220,6 +221,22 @@ def read_account_deletion_inventory(
             AppVideoTask,
             AppVideoTask.app_user_id == app_user_id,
             col(AppVideoTask.output_object_key).is_not(None),
+        ),
+        "media_read_grants": count_rows(
+            AppMediaReadGrant,
+            or_(
+                col(AppMediaReadGrant.object_key).in_(
+                    select(AppUpload.object_key).where(
+                        AppUpload.app_user_id == app_user_id
+                    )
+                ),
+                col(AppMediaReadGrant.object_key).in_(
+                    select(AppVideoTask.output_object_key).where(
+                        AppVideoTask.app_user_id == app_user_id,
+                        col(AppVideoTask.output_object_key).is_not(None),
+                    )
+                ),
+            ),
         ),
     }
     return AppAccountDeletionInventoryPublic(

@@ -17,11 +17,13 @@ from app.models import (
     AppVideoTask,
     User,
 )
+from app.models_resources import AppMediaReadGrant
 from app.services.commercial_access import lock_commercial_user
 from app.services.media_grants import live_object
 from app.services.paypal_client import PayPalClient
 from app.services.paypal_orders import resolve_case
 from tests.utils.app_user import app_authentication_headers
+from tests.utils.resources import SCOPE
 
 
 def test_deletion_request_requires_a_fulfillable_policy(
@@ -253,6 +255,20 @@ def test_deletion_request_immediately_hides_public_content_and_media(
         expires_at=now + timedelta(hours=1),
     )
     db.add(task)
+    db.add(
+        AppMediaReadGrant(
+            scope=SCOPE,
+            object_key=image_key,
+            expires_at=now + timedelta(minutes=5),
+        )
+    )
+    db.add(
+        AppMediaReadGrant(
+            scope=SCOPE,
+            object_key=video_key,
+            expires_at=now + timedelta(minutes=5),
+        )
+    )
     generation = AppGeneration(
         app_user_id=user_id,
         kind="video",
@@ -297,6 +313,7 @@ def test_deletion_request_immediately_hides_public_content_and_media(
     assert inventory.json()["counts"]["upload_object_keys"] == 1
     assert inventory.json()["counts"]["video_output_object_keys"] == 1
     assert inventory.json()["counts"]["inflight_video_tasks"] == 0
+    assert inventory.json()["counts"]["media_read_grants"] == 2
     assert not any(
         item["id"] == content_id
         for item in client.get(feed_path, headers=headers).json()["data"]

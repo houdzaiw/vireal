@@ -54,6 +54,7 @@ const inventoryLabels: Record<string, string> = {
   orders_scheduled_for_reconciliation: "Orders awaiting reconciliation",
   upload_object_keys: "Upload object keys to check",
   video_output_object_keys: "Video output object keys to check",
+  media_read_grants: "Short-lived media read grants",
 }
 
 const columns = (
