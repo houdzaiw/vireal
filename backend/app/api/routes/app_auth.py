@@ -20,6 +20,7 @@ from app.models import (
     AppUserSession,
     Message,
 )
+from app.services.account_deletion import get_deletion_request
 from app.services.app_identity import hash_clerk_session_id, serialize_app_user
 from app.services.clerk_auth import ClerkAPIError, get_clerk_auth_service
 from app.services.commercial_access import (
@@ -296,7 +297,13 @@ def initialize_clerk_session(
         )
         .with_for_update()
     ).one()
-    app_user = session.get(AppUser, identity.app_user_id)
+    # Serialize session initialization with deletion intake on the user row.
+    app_user = session.exec(
+        select(AppUser)
+        .where(AppUser.id == identity.app_user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
     if app_user is None:
         raise HTTPException(status_code=404, detail="App user not found")
     if app_user.status != "active" or app_user.deleted_at is not None:
@@ -312,6 +319,15 @@ def initialize_clerk_session(
     ).first()
     if app_session is not None and app_session.revoked_at is not None:
         raise HTTPException(status_code=403, detail="App session is no longer active")
+    if get_deletion_request(session, app_user.id) is not None:
+        if app_session is None or app_session.app_user_id != app_user.id:
+            raise HTTPException(status_code=403, detail="Account deletion is pending")
+        # Keep receipt access through the existing session without writing
+        # another session, profile snapshot or login timestamp after intake.
+        return AppAuthSessionResponse(
+            app_user=serialize_app_user(app_user, identity),
+            is_new_user=False,
+        )
     is_new_session = app_session is None
     if app_session is None:
         app_session = AppUserSession(

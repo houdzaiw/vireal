@@ -174,6 +174,71 @@ def test_clerk_session_creates_one_app_user_and_updates_login_summary(
     assert len(app_sessions) == 2
 
 
+def test_deletion_request_stops_new_clerk_sessions_and_identity_refresh(
+    client: TestClient,
+    db: Session,
+    clerk_mode: FakeClerkService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    subject = "deletion-" + str(uuid.uuid4())
+    clerk_mode.claims = replace(
+        clerk_mode.claims, subject=subject, session_id="sess-" + subject
+    )
+    headers = {"Authorization": "Bearer clerk-token"}
+    initialized = client.post("/api/v1/app/auth/session", headers=headers)
+    assert initialized.status_code == 200
+    user_id = uuid.UUID(initialized.json()["app_user"]["id"])
+    monkeypatch.setattr(settings, "APP_ACCOUNT_DELETION_DAYS", 14)
+    monkeypatch.setattr(
+        settings, "APP_ACCOUNT_DELETION_RETENTION_NOTICE", "Synthetic test policy."
+    )
+    deletion = client.post(
+        "/api/v1/app/users/me/deletion-request",
+        headers=headers,
+        json={"confirm": True},
+    )
+    assert deletion.status_code == 200
+
+    monkeypatch.setattr(
+        clerk_mode,
+        "get_user_profile",
+        lambda _subject: ClerkUserProfile(
+            primary_email="changed@example.com",
+            email_verified=True,
+            providers=("apple",),
+        ),
+    )
+    existing = client.post("/api/v1/app/auth/session", headers=headers)
+    assert existing.status_code == 200
+    assert existing.json()["app_user"]["identity"]["email"] == "invited@example.com"
+    assert existing.json()["app_user"]["identity"]["login_count"] == 1
+    assert existing.json()["internal_generation_allowed"] is False
+    assert existing.json()["generation_acceptance_read_allowed"] is False
+    assert (
+        client.get("/api/v1/app/users/me/deletion-request", headers=headers).status_code
+        == 200
+    )
+
+    clerk_mode.claims = replace(clerk_mode.claims, session_id="sess_after_" + subject)
+    new_session = client.post("/api/v1/app/auth/session", headers=headers)
+    assert new_session.status_code == 403
+    assert new_session.json()["detail"] == "Account deletion is pending"
+    db.expire_all()
+    identity = db.exec(
+        select(AppUserIdentity).where(AppUserIdentity.app_user_id == user_id)
+    ).one()
+    assert identity.primary_email == "invited@example.com"
+    assert identity.login_count == 1
+    assert (
+        len(
+            db.exec(
+                select(AppUserSession).where(AppUserSession.app_user_id == user_id)
+            ).all()
+        )
+        == 1
+    )
+
+
 def test_native_and_web_sessions_share_user_but_logout_is_isolated(
     client: TestClient,
     clerk_mode: FakeClerkService,
