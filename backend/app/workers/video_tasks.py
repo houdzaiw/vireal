@@ -17,8 +17,9 @@ from sqlmodel import Session, col, select
 
 from app.core.config import settings
 from app.core.db import engine
-from app.models import AppCoinLedger, AppUpload, AppVideoTask
+from app.models import AppCoinLedger, AppUpload, AppUser, AppVideoTask
 from app.schema_readiness import require_schema_ready
+from app.services.account_deletion import get_deletion_request
 from app.services.coin_wallet import refund_video_task
 from app.services.storage import ImageStorage, ImageStorageError, get_image_storage
 from app.services.video_task_reconciliation import lock_task, reconcile_video_tasks
@@ -350,6 +351,32 @@ def _record_worker_failure(
     session.commit()
 
 
+def _cancel_for_account_deletion(
+    session: Session, task: AppVideoTask, storage: ImageStorage
+) -> None:
+    if task.output_object_key:
+        try:
+            storage.delete_object(task.output_object_key)
+        except ImageStorageError as exc:
+            # Keep the key and task retryable until the external object is gone.
+            _record_worker_failure(session, task, exc)
+            return
+    now = datetime.now(UTC)
+    task.status = "canceled"
+    task.output_object_key = None
+    task.provider_output_url = None
+    task.error = "Account deletion requested"
+    task.worker_locked_at = None
+    task.next_attempt_at = None
+    task.completed_at = now
+    task.updated_at = now
+    refund_video_task(
+        session=session, task=task, reason="账户删除申请期间取消生成，金币退回"
+    )
+    session.add(task)
+    session.commit()
+
+
 def process_next_video_task(
     *,
     storage: ImageStorage | None = None,
@@ -374,6 +401,9 @@ def process_next_video_task(
         with Session(engine) as session:
             task = lock_task(session, task_id)
             if task is None or task.status not in {"saving", "rendering_demo"}:
+                return True
+            if get_deletion_request(session, task.app_user_id) is not None:
+                _cancel_for_account_deletion(session, task, media_storage)
                 return True
             try:
                 if task.status == "rendering_demo":
@@ -483,6 +513,17 @@ def process_next_video_task(
                     },
                 )
                 _record_worker_failure(session, task, exc)
+                return True
+
+            # Serialize the final publish with deletion intake. The external
+            # upload happened without holding the user row for network I/O;
+            # if intake won the race, remove that object before settling.
+            session.exec(
+                select(AppUser).where(AppUser.id == task.app_user_id).with_for_update()
+            ).one()
+            if get_deletion_request(session, task.app_user_id) is not None:
+                task.output_object_key = stored.object_key
+                _cancel_for_account_deletion(session, task, media_storage)
                 return True
 
             now = datetime.now(UTC)

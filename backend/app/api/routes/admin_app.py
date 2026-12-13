@@ -201,7 +201,17 @@ def read_account_deletion_inventory(
         "inflight_video_tasks": count_rows(
             AppVideoTask,
             AppVideoTask.app_user_id == app_user_id,
-            col(AppVideoTask.status).in_(("submitting", "pending", "processing")),
+            col(AppVideoTask.status).in_(
+                (
+                    "submitting",
+                    "submission_unknown",
+                    "pending",
+                    "running",
+                    "rendering_demo",
+                    "saving",
+                    "processing",  # Historical status, if any, remains a blocker.
+                )
+            ),
         ),
         "open_payment_cases": count_rows(
             AppPaymentCase,

@@ -167,6 +167,33 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
     assert inventory.json()["counts"]["upload_object_keys"] == 0
     assert inventory.json()["counts"]["video_output_object_keys"] == 0
 
+    # Every provider and delivery phase must block a premature fulfillment.
+    for status in (
+        "submitting",
+        "submission_unknown",
+        "pending",
+        "running",
+        "rendering_demo",
+        "saving",
+    ):
+        db.add(
+            AppVideoTask(
+                app_user_id=user_id,
+                idempotency_key=f"deletion-inflight-{status}",
+                template_id="test",
+                upload_ids_json="[]",
+                model="test/model",
+                status=status,
+                duration=5,
+                seed=1,
+                expires_at=datetime.now(UTC) + timedelta(hours=1),
+            )
+        )
+    db.commit()
+    inventory = client.get(inventory_path, headers=superuser_token_headers)
+    assert inventory.status_code == 200
+    assert inventory.json()["counts"]["inflight_video_tasks"] == 6
+
     # A later payment reconciliation may close its own hold, but cannot lift
     # the independent deletion hold and admit new charges.
     order = AppOrder(

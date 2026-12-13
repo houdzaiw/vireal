@@ -26,6 +26,8 @@ from app.models import (
     AppVideoTask,
     AppVideoTaskWebhookEvent,
 )
+from app.services.account_deletion import create_deletion_request
+from app.services.coin_wallet import adjust_coin_balance, get_coin_balance
 from app.services.storage import ImageStorageError, ReadImage, StoredVideo
 from app.workers import video_tasks as worker_module
 from app.workers.video_tasks import (
@@ -223,6 +225,111 @@ def test_worker_never_stores_video_when_labeling_is_unavailable(
     assert current is not None and current.status == "saving"
     assert current.coin_refunded_at is None
     assert current.next_attempt_at is not None
+
+
+def test_worker_cancels_delivery_after_account_deletion_without_download(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task = _create_saving_task(db)
+    monkeypatch.setattr(settings, "APP_ACCOUNT_DELETION_DAYS", 14)
+    monkeypatch.setattr(settings, "APP_ACCOUNT_DELETION_RETENTION_NOTICE", "Test.")
+    app_user = db.get(AppUser, task.app_user_id)
+    assert app_user is not None
+    create_deletion_request(db, app_user)
+
+    def unexpected_download(_request: httpx.Request) -> httpx.Response:
+        raise AssertionError("Deleted account must not download provider output")
+
+    with httpx.Client(transport=httpx.MockTransport(unexpected_download)) as client:
+        assert process_next_video_task(storage=CleanupStorage(), http_client=client)
+    db.expire_all()
+    current = db.get(AppVideoTask, task.id)
+    assert current is not None
+    assert current.status == "canceled"
+    assert current.output_object_key is None
+    assert current.provider_output_url is None
+    assert current.next_attempt_at is None
+
+
+def test_worker_removes_output_if_deletion_arrives_during_storage_and_retries(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task = _create_saving_task(db)
+    task.coin_cost_snapshot = 3
+    adjust_coin_balance(
+        session=db,
+        app_user_id=task.app_user_id,
+        delta=10,
+        entry_type="test_credit",
+        idempotency_key=f"test-credit:{task.id}",
+        reason="Synthetic test credit",
+    )
+    adjust_coin_balance(
+        session=db,
+        app_user_id=task.app_user_id,
+        delta=-3,
+        entry_type="generation_debit",
+        idempotency_key=f"video-task-debit:{task.id}",
+        task_id=task.id,
+        reason="Synthetic test debit",
+    )
+    db.add(task)
+    db.commit()
+    monkeypatch.setattr(settings, "APP_ACCOUNT_DELETION_DAYS", 14)
+    monkeypatch.setattr(settings, "APP_ACCOUNT_DELETION_RETENTION_NOTICE", "Test.")
+
+    class ConcurrentDeletionStorage(LocalDemoStorage):
+        def __init__(self) -> None:
+            super().__init__()
+            self.deleted: list[str] = []
+            self.fail_first_delete = True
+
+        def store_video_file(self, **kwargs: Any) -> StoredVideo:
+            stored = super().store_video_file(**kwargs)
+            with Session(worker_module.engine) as concurrent:
+                app_user = concurrent.get(AppUser, task.app_user_id)
+                assert app_user is not None
+                create_deletion_request(concurrent, app_user)
+            return stored
+
+        def delete_object(self, object_key: str) -> None:
+            if self.fail_first_delete:
+                self.fail_first_delete = False
+                raise ImageStorageError("Synthetic R2 outage", status_code=502)
+            self.deleted.append(object_key)
+
+    storage = ConcurrentDeletionStorage()
+    with httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _request: httpx.Response(
+                200, content=MP4_BYTES, headers={"Content-Type": "video/mp4"}
+            )
+        )
+    ) as client:
+        assert process_next_video_task(
+            storage=storage,
+            http_client=client,
+            generated_video_labeler=fake_labeler,
+        )
+    db.expire_all()
+    pending = db.get(AppVideoTask, task.id)
+    assert pending is not None and pending.status == "saving"
+    assert pending.output_object_key is not None
+    assert pending.next_attempt_at is not None
+    assert pending.coin_refunded_at is None
+
+    pending.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
+    db.add(pending)
+    db.commit()
+    assert process_next_video_task(storage=storage)
+    db.expire_all()
+    canceled = db.get(AppVideoTask, task.id)
+    assert canceled is not None and canceled.status == "canceled"
+    assert canceled.output_object_key is None
+    assert canceled.provider_output_url is None
+    assert canceled.coin_refunded_at is not None
+    assert storage.deleted == [f"vireal/videos/{task.app_user_id}/{task.id}.mp4"]
+    assert get_coin_balance(session=db, app_user_id=task.app_user_id) == 10
 
 
 def test_cleanup_removes_expired_input_and_output_objects(db: Session) -> None:
