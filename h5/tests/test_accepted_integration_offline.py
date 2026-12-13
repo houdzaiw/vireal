@@ -245,9 +245,29 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
     def test_accepted_session_logic_is_preserved_around_staging_guards(self):
         path = "backend/app/api/routes/app_auth.py"
         old, new = ast.parse(accepted(path)), ast.parse(current(path))
+        deletion_import = ast.parse(
+            "from app.services.account_deletion import get_deletion_request"
+        ).body[0]
+        user_lock = ast.parse(
+            "app_user = session.exec("
+            "select(AppUser).where(AppUser.id == identity.app_user_id)"
+            ".with_for_update().execution_options(populate_existing=True)"
+            ").first()"
+        ).body[0]
+        deletion_guard = ast.parse(
+            "if get_deletion_request(session, app_user.id) is not None:\n"
+            "    if app_session is None or app_session.app_user_id != app_user.id:\n"
+            "        raise HTTPException(status_code=403, detail='Account deletion is pending')\n"
+            "    return AppAuthSessionResponse("
+            "app_user=serialize_app_user(app_user, identity), is_new_user=False)"
+        ).body[0]
+        self_outer = self
 
         class UndoPilot(ast.NodeTransformer):
             def visit_ImportFrom(self, node):
+                if node.module == "app.services.account_deletion":
+                    self_outer.assertEqual(ast.dump(node), ast.dump(deletion_import))
+                    return None
                 return (
                     None
                     if node.module
@@ -265,6 +285,10 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 return self.generic_visit(node)
 
             def visit_Assign(self, node):
+                if ast.dump(node) == ast.dump(user_lock):
+                    return ast.parse(
+                        "app_user = session.get(AppUser, identity.app_user_id)"
+                    ).body[0]
                 if any(
                     isinstance(t, ast.Name)
                     and t.id in {"pilot_requested", "pilot_admission"}
@@ -274,6 +298,12 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 return node
 
             def visit_If(self, node):
+                if (
+                    ast.unparse(node.test)
+                    == "get_deletion_request(session, app_user.id) is not None"
+                ):
+                    self_outer.assertEqual(ast.dump(node), ast.dump(deletion_guard))
+                    return None
                 if (
                     isinstance(node.test, ast.BoolOp)
                     and isinstance(node.test.values[0], ast.Name)
