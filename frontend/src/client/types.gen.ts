@@ -735,6 +735,26 @@ export type AppAccountDeletionConfirmation = {
 };
 
 /**
+ * AppAccountDeletionInventoryPublic
+ */
+export type AppAccountDeletionInventoryPublic = {
+    /**
+     * Request Id
+     */
+    request_id: string;
+    /**
+     * App User Id
+     */
+    app_user_id: string;
+    /**
+     * Counts
+     */
+    counts: {
+        [key: string]: number;
+    };
+};
+
+/**
  * AppAccountDeletionPolicyPublic
  */
 export type AppAccountDeletionPolicyPublic = {
@@ -4610,6 +4630,36 @@ export type adminAppReadAccountDeletionRequestsResponses = {
 };
 
 export type adminAppReadAccountDeletionRequestsResponse = adminAppReadAccountDeletionRequestsResponses[keyof adminAppReadAccountDeletionRequestsResponses];
+
+export type adminAppReadAccountDeletionInventoryData = {
+    body?: never;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/account-deletion-requests/{request_id}/inventory';
+};
+
+export type adminAppReadAccountDeletionInventoryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminAppReadAccountDeletionInventoryError = adminAppReadAccountDeletionInventoryErrors[keyof adminAppReadAccountDeletionInventoryErrors];
+
+export type adminAppReadAccountDeletionInventoryResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppAccountDeletionInventoryPublic;
+};
+
+export type adminAppReadAccountDeletionInventoryResponse = adminAppReadAccountDeletionInventoryResponses[keyof adminAppReadAccountDeletionInventoryResponses];
 
 export type adminAppApprovePaypalReplacementData = {
     body: AppPayPalReplacementApproval;

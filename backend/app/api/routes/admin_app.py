@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func
-from sqlmodel import col, select
+from sqlmodel import SQLModel, col, select
 
 from app import crud
 from app.api.deps import (
@@ -16,6 +16,7 @@ from app.api.routes.app_contents import serialize_app_content
 from app.core.config import settings
 from app.models import (
     AdminAppWalletPublic,
+    AppAccountDeletionInventoryPublic,
     AppAccountDeletionRequest,
     AppAccountDeletionRequestAdminPublic,
     AppAccountDeletionRequestsPublic,
@@ -31,10 +32,14 @@ from app.models import (
     AppConfigUpdate,
     AppContent,
     AppContentAdminPublic,
+    AppContentImage,
     AppContentsAdminPublic,
+    AppDevice,
     AppGeneration,
     AppGenerationAdminPublic,
     AppGenerationsAdminPublic,
+    AppOrder,
+    AppOrderEvent,
     AppOrderEventPublic,
     AppOrderEventsPublic,
     AppOrderPublic,
@@ -42,14 +47,20 @@ from app.models import (
     AppPaymentCase,
     AppPaymentCasePublic,
     AppPaymentCaseResolve,
+    AppPayPalReplacement,
     AppPayPalReplacementApproval,
     AppPayPalReplacementPublic,
+    AppUpload,
     AppUser,
     AppUserAdminPublic,
     AppUserIdentity,
     AppUserPublic,
+    AppUserSession,
     AppUsersPublic,
     AppUserStatusUpdate,
+    AppVideoTask,
+    AppVideoTaskReport,
+    AppVideoTaskWebhookEvent,
     Message,
     User,
 )
@@ -103,6 +114,90 @@ def read_account_deletion_requests(
             for request in requests
         ],
         count=count,
+    )
+
+
+@router.get(
+    "/account-deletion-requests/{request_id}/inventory",
+    response_model=AppAccountDeletionInventoryPublic,
+)
+def read_account_deletion_inventory(
+    request_id: uuid.UUID, session: SessionDep, response: Response
+) -> AppAccountDeletionInventoryPublic:
+    """Count linked records before a separately approved fulfillment operation."""
+    response.headers["Cache-Control"] = "private, no-store"
+    request = session.get(AppAccountDeletionRequest, request_id)
+    if request is None:
+        raise HTTPException(404, "Account deletion request not found")
+    if request.app_user_id is None:
+        raise HTTPException(409, "Account has already been unlinked")
+    app_user_id = request.app_user_id
+
+    def count_rows(model: type[SQLModel], *filters: Any) -> int:
+        return session.exec(
+            select(func.count()).select_from(model).where(*filters)
+        ).one()
+
+    counts = {
+        "devices": count_rows(AppDevice, AppDevice.app_user_id == app_user_id),
+        "identities": count_rows(
+            AppUserIdentity, AppUserIdentity.app_user_id == app_user_id
+        ),
+        "sessions": count_rows(
+            AppUserSession, AppUserSession.app_user_id == app_user_id
+        ),
+        "uploads": count_rows(AppUpload, AppUpload.app_user_id == app_user_id),
+        "video_tasks": count_rows(
+            AppVideoTask, AppVideoTask.app_user_id == app_user_id
+        ),
+        "contents": count_rows(AppContent, AppContent.app_user_id == app_user_id),
+        "generations": count_rows(
+            AppGeneration, AppGeneration.app_user_id == app_user_id
+        ),
+        "coin_accounts": count_rows(
+            AppCoinAccount, AppCoinAccount.app_user_id == app_user_id
+        ),
+        "coin_ledger_entries": count_rows(
+            AppCoinLedger, AppCoinLedger.app_user_id == app_user_id
+        ),
+        "orders": count_rows(AppOrder, AppOrder.app_user_id == app_user_id),
+        "payment_cases": count_rows(
+            AppPaymentCase, AppPaymentCase.app_user_id == app_user_id
+        ),
+        "paypal_replacements": count_rows(
+            AppPayPalReplacement, AppPayPalReplacement.app_user_id == app_user_id
+        ),
+        "reports_as_reporter": count_rows(
+            AppVideoTaskReport,
+            AppVideoTaskReport.reporter_app_user_id == app_user_id,
+        ),
+        "content_images": session.exec(
+            select(func.count())
+            .select_from(AppContentImage)
+            .join(AppContent)
+            .where(AppContent.app_user_id == app_user_id)
+        ).one(),
+        "video_webhook_events": session.exec(
+            select(func.count())
+            .select_from(AppVideoTaskWebhookEvent)
+            .join(AppVideoTask)
+            .where(AppVideoTask.app_user_id == app_user_id)
+        ).one(),
+        "reports_on_owned_tasks": session.exec(
+            select(func.count())
+            .select_from(AppVideoTaskReport)
+            .join(AppVideoTask)
+            .where(AppVideoTask.app_user_id == app_user_id)
+        ).one(),
+        "order_events": session.exec(
+            select(func.count())
+            .select_from(AppOrderEvent)
+            .join(AppOrder)
+            .where(AppOrder.app_user_id == app_user_id)
+        ).one(),
+    }
+    return AppAccountDeletionInventoryPublic(
+        request_id=request.id, app_user_id=app_user_id, counts=counts
     )
 
 

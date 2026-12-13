@@ -308,6 +308,12 @@ class AppAccountDeletionRequestsPublic(SQLModel):
     count: int
 
 
+class AppAccountDeletionInventoryPublic(SQLModel):
+    request_id: uuid.UUID
+    app_user_id: uuid.UUID
+    counts: dict[str, int]
+
+
 class AppUpload(SQLModel, table=True):
     __tablename__ = "app_upload"
 

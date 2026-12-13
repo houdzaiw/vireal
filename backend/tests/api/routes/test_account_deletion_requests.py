@@ -151,6 +151,15 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
     )
     assert open_queue.status_code == 200
     assert any(entry["id"] == receipt["id"] for entry in open_queue.json()["data"])
+    inventory_path = f"{settings.API_V1_STR}/admin/app/account-deletion-requests/{receipt['id']}/inventory"
+    assert client.get(inventory_path, headers=headers).status_code == 404
+    inventory = client.get(inventory_path, headers=superuser_token_headers)
+    assert inventory.status_code == 200
+    assert inventory.headers["cache-control"] == "private, no-store"
+    assert inventory.json()["request_id"] == receipt["id"]
+    assert inventory.json()["app_user_id"] == str(user_id)
+    assert inventory.json()["counts"]["identities"] == 0
+    assert inventory.json()["counts"]["orders"] == 0
 
     # A later payment reconciliation may close its own hold, but cannot lift
     # the independent deletion hold and admit new charges.
@@ -166,6 +175,10 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
     )
     db.add(case)
     db.commit()
+    inventory = client.get(inventory_path, headers=superuser_token_headers)
+    assert inventory.status_code == 200
+    assert inventory.json()["counts"]["orders"] == 1
+    assert inventory.json()["counts"]["payment_cases"] == 1
     admin = db.exec(select(User).where(User.is_superuser)).first()
     assert admin is not None
     resolve_case(
@@ -189,6 +202,7 @@ def test_deletion_request_immediately_hides_public_content_and_media(
     client: TestClient,
     db: Session,
     monkeypatch: pytest.MonkeyPatch,
+    superuser_token_headers: dict[str, str],
 ) -> None:
     headers, login_data = app_authentication_headers(client=client)
     user_id = uuid.UUID(login_data["app_user"]["id"])
@@ -257,6 +271,15 @@ def test_deletion_request_immediately_hides_public_content_and_media(
         json={"confirm": True},
     )
     assert request.status_code == 200
+    inventory = client.get(
+        f"{settings.API_V1_STR}/admin/app/account-deletion-requests/{request.json()['id']}/inventory",
+        headers=superuser_token_headers,
+    )
+    assert inventory.status_code == 200
+    assert inventory.json()["counts"]["contents"] == 1
+    assert inventory.json()["counts"]["uploads"] == 1
+    assert inventory.json()["counts"]["video_tasks"] == 1
+    assert inventory.json()["counts"]["generations"] == 1
     assert not any(
         item["id"] == content_id
         for item in client.get(feed_path, headers=headers).json()["data"]

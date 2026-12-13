@@ -31,7 +31,29 @@ export const Route = createFileRoute("/_layout/account-deletion")({
   }),
 })
 
-const columns: ColumnDef<AppAccountDeletionRequestAdminPublic>[] = [
+const inventoryLabels: Record<string, string> = {
+  devices: "Devices",
+  identities: "Login identities",
+  sessions: "Sessions",
+  uploads: "Uploads",
+  video_tasks: "Video tasks",
+  video_webhook_events: "Video webhook events",
+  reports_as_reporter: "Reports submitted",
+  reports_on_owned_tasks: "Reports on owned videos",
+  contents: "Posts",
+  content_images: "Post images",
+  generations: "Legacy generations",
+  coin_accounts: "Coin accounts",
+  coin_ledger_entries: "Coin ledger entries",
+  orders: "Orders",
+  order_events: "Order events",
+  payment_cases: "Payment cases",
+  paypal_replacements: "PayPal replacements",
+}
+
+const columns = (
+  inspect: (requestId: string) => void,
+): ColumnDef<AppAccountDeletionRequestAdminPublic>[] => [
   {
     accessorKey: "id",
     header: "Request ID",
@@ -84,11 +106,28 @@ const columns: ColumnDef<AppAccountDeletionRequestAdminPublic>[] = [
     header: "Completed",
     cell: ({ row }) => <DateTime value={row.original.completed_at} />,
   },
+  {
+    id: "inventory",
+    header: "Linked records",
+    cell: ({ row }) => (
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={!row.original.app_user_id}
+        onClick={() => inspect(row.original.id)}
+      >
+        View counts
+      </Button>
+    ),
+  },
 ]
 
 function AccountDeletionQueue() {
   const [page, setPage] = useState(0)
   const [showCompleted, setShowCompleted] = useState(false)
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(
+    null,
+  )
   const status = showCompleted ? "completed" : "open"
   const queue = useQuery({
     queryKey: ["admin-account-deletion", status, page],
@@ -98,6 +137,18 @@ function AccountDeletionQueue() {
           query: { skip: page * PAGE_SIZE, limit: PAGE_SIZE, status },
         })
       ).data,
+  })
+  const inventory = useQuery({
+    queryKey: ["admin-account-deletion-inventory", selectedRequestId],
+    enabled: selectedRequestId !== null,
+    queryFn: async () => {
+      if (!selectedRequestId) throw new Error("No request selected")
+      return (
+        await AdminAppService.readAccountDeletionInventory({
+          path: { request_id: selectedRequestId },
+        })
+      ).data
+    },
   })
 
   return (
@@ -143,7 +194,50 @@ function AccountDeletionQueue() {
           description="Requests will appear here after an App user submits one."
         />
       ) : (
-        <DataTable columns={columns} data={queue.data.data} />
+        <DataTable
+          columns={columns(setSelectedRequestId)}
+          data={queue.data.data}
+        />
+      )}
+      {selectedRequestId && (
+        <section
+          className="rounded-lg border p-4"
+          aria-label="Linked record counts"
+        >
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="font-semibold">Linked records</h2>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSelectedRequestId(null)}
+            >
+              Close
+            </Button>
+          </div>
+          <p className="mb-3 text-sm text-muted-foreground">
+            Read-only database counts. Review retention rules and external
+            storage before completing deletion.
+          </p>
+          {inventory.isPending ? (
+            <p className="text-muted-foreground">Loading counts...</p>
+          ) : inventory.isError ? (
+            <p role="alert" className="text-destructive">
+              Unable to load linked records. Select the request again to retry.
+            </p>
+          ) : (
+            <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {Object.entries(inventory.data.counts).map(([key, count]) => (
+                <div
+                  key={key}
+                  className="flex justify-between gap-3 border-b py-1 text-sm"
+                >
+                  <dt>{inventoryLabels[key] ?? key}</dt>
+                  <dd className="font-medium">{count}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
       )}
       {queue.data && queue.data.count > 0 && (
         <div className="flex items-center justify-end gap-3 text-sm text-muted-foreground">
