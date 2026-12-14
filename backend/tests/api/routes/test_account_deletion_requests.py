@@ -461,6 +461,14 @@ def test_admin_hosted_media_purge_is_confirmed_and_audited(
         == 422
     )
     assert storage.deleted == []
+    with monkeypatch.context() as patcher:
+        patcher.setattr(settings, "ENVIRONMENT", "staging")
+        patcher.setattr(settings, "CLOUDFLARE_ACCESS_REQUIRED", False)
+        assert (
+            client.post(path, headers=superuser_token_headers, json=body).status_code
+            == 503
+        )
+    assert storage.deleted == []
 
     first = client.post(path, headers=superuser_token_headers, json=body)
     assert first.status_code == 200

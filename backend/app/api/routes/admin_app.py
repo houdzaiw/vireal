@@ -2,7 +2,7 @@ import json
 import uuid
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, or_
 from sqlmodel import Field, SQLModel, col, select
 
@@ -97,6 +97,12 @@ class HostedMediaPurgePublic(SQLModel):
     remaining_video_outputs: int
 
 
+def require_deletion_purge_access(request: Request) -> None:
+    if settings.ENVIRONMENT != "local" and not settings.CLOUDFLARE_ACCESS_REQUIRED:
+        raise HTTPException(503, "Account media deletion requires Cloudflare Access")
+    require_cloudflare_access(request)
+
+
 @router.get(
     "/account-deletion-requests", response_model=AppAccountDeletionRequestsPublic
 )
@@ -138,6 +144,7 @@ def read_account_deletion_requests(
 @router.post(
     "/account-deletion-requests/{request_id}/purge-hosted-media",
     response_model=HostedMediaPurgePublic,
+    dependencies=[Depends(require_deletion_purge_access)],
 )
 def purge_account_deletion_hosted_media(
     request_id: uuid.UUID,
