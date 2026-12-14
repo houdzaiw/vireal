@@ -22,8 +22,10 @@ from app.models import (
     AppEffect,
     AppEffectCategory,
     AppUpload,
+    AppUser,
     User,
 )
+from app.services.account_deletion import lock_user_without_pending_deletion
 from app.services.storage import ImageStorageError, get_image_storage
 
 
@@ -203,6 +205,10 @@ def review_upload(
         upload.deleted_at = now
         upload.review_status = "rejected"
     else:
+        owner = session.get(AppUser, upload.app_user_id)
+        if owner is None:
+            raise HTTPException(409, "Upload owner is unavailable")
+        lock_user_without_pending_deletion(session, owner)
         if settings.ENVIRONMENT != "local" and not upload.rights_confirmed:
             raise HTTPException(409, "Source image rights were not confirmed")
         if (

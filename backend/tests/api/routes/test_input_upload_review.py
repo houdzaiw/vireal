@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app.api import deps
-from app.api.routes import admin_uploads, app_video_tasks
+from app.api.routes import admin_uploads, admin_video_tasks, app_video_tasks
 from app.core.config import settings
 from app.models import (
     AppAdminOperationLog,
@@ -18,8 +18,9 @@ from app.models import (
     AppEffectCategory,
     AppUpload,
     AppUser,
+    AppVideoTask,
 )
-from app.services.storage import ReadImage
+from app.services.storage import ReadImage, VideoStream
 from tests.utils.app_user import app_authentication_headers
 
 
@@ -32,6 +33,12 @@ class ReviewStorage:
 
     def delete_object(self, object_key: str) -> None:
         self.deleted.append(object_key)
+
+    def open_video(self, _object_key: str) -> VideoStream:
+        content = b"\x00\x00\x00\x18ftypmp42review-test"
+        return VideoStream(
+            chunks=iter((content,)), close=lambda: None, size=len(content)
+        )
 
 
 def _hosted_access(
@@ -199,6 +206,110 @@ def test_rejection_deletes_source_and_unconfirmed_rights_cannot_be_approved(
         ).status_code
         == 410
     )
+
+
+def test_deletion_request_blocks_admin_approval_but_allows_rejection(
+    client: TestClient,
+    db: Session,
+    superuser_token_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    upload, owner_headers = _pending(db, client)
+    task = AppVideoTask(
+        app_user_id=upload.app_user_id,
+        idempotency_key=f"review-deletion-{uuid.uuid4()}",
+        template_id="test",
+        upload_ids_json="[]",
+        model="test-model",
+        duration=5,
+        seed=1,
+        status="succeeded",
+        delivery_review_status="pending",
+        output_object_key=f"videos/{upload.app_user_id}/{uuid.uuid4()}.mp4",
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    db.add(task)
+    db.commit()
+    storage = ReviewStorage()
+    monkeypatch.setattr(admin_uploads, "get_image_storage", lambda: storage)
+    monkeypatch.setattr(admin_video_tasks, "get_image_storage", lambda: storage)
+    admin_headers = _hosted_access(monkeypatch, superuser_token_headers)
+    upload_root = f"{settings.API_V1_STR}/admin/app/uploads/{upload.id}"
+    task_root = f"{settings.API_V1_STR}/admin/app/video-tasks/{task.id}"
+    assert (
+        client.get(upload_root + "/review-image", headers=admin_headers).status_code
+        == 200
+    )
+    assert (
+        client.get(task_root + "/review-video", headers=admin_headers).status_code
+        == 200
+    )
+
+    monkeypatch.setattr(settings, "APP_ACCOUNT_DELETION_DAYS", 14)
+    monkeypatch.setattr(
+        settings,
+        "APP_ACCOUNT_DELETION_RETENTION_NOTICE",
+        "Payment history may be retained; personal media will be removed.",
+    )
+    requested = client.post(
+        f"{settings.API_V1_STR}/app/users/me/deletion-request",
+        headers=owner_headers,
+        json={"confirm": True},
+    )
+    assert requested.status_code == 200
+
+    upload_approval = {
+        "decision": "approve",
+        "reason": "Reviewed image before deletion request",
+        "idempotency_key": str(uuid.uuid4()),
+        "review_checks": ["usage_rights", "effect_scope", "content_safety"],
+    }
+    task_approval = {
+        "decision": "approve",
+        "reason": "Reviewed video before deletion request",
+        "idempotency_key": str(uuid.uuid4()),
+    }
+    assert (
+        client.post(
+            upload_root + "/content-review", headers=admin_headers, json=upload_approval
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            task_root + "/content-review", headers=admin_headers, json=task_approval
+        ).status_code
+        == 409
+    )
+    db.expire_all()
+    assert db.get(AppUpload, upload.id).review_status == "pending"
+    assert db.get(AppVideoTask, task.id).delivery_review_status == "pending"
+
+    upload_rejection = {
+        **upload_approval,
+        "decision": "reject",
+        "idempotency_key": str(uuid.uuid4()),
+    }
+    task_rejection = {
+        **task_approval,
+        "decision": "reject",
+        "idempotency_key": str(uuid.uuid4()),
+    }
+    assert (
+        client.post(
+            upload_root + "/content-review",
+            headers=admin_headers,
+            json=upload_rejection,
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            task_root + "/content-review", headers=admin_headers, json=task_rejection
+        ).status_code
+        == 200
+    )
+    assert set(storage.deleted) == {upload.object_key, task.output_object_key}
 
 
 def test_hosted_review_fails_closed_without_access_configuration(

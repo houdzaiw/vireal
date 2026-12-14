@@ -23,9 +23,11 @@ from app.models import (
     AppAdminOperationLog,
     AppCoinLedger,
     AppCoinLedgerPublic,
+    AppUser,
     AppVideoTask,
     User,
 )
+from app.services.account_deletion import lock_user_without_pending_deletion
 from app.services.coin_wallet import refund_video_task
 from app.services.storage import ImageStorageError, get_image_storage
 from app.services.video_task_reconciliation import (
@@ -307,6 +309,10 @@ def review_video_delivery(
         task.error = "作品未通过内容审核"
         task.delivery_review_status = "rejected"
     else:
+        owner = session.get(AppUser, task.app_user_id)
+        if owner is None:
+            raise HTTPException(409, "Video owner is unavailable")
+        lock_user_without_pending_deletion(session, owner)
         preview = session.exec(
             select(AppAdminOperationLog.id).where(
                 AppAdminOperationLog.admin_user_id == current_admin.id,
