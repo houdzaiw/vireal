@@ -7,8 +7,10 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
+from app.api.routes import admin_app
 from app.core.config import settings
 from app.models import (
+    AppAdminOperationLog,
     AppGeneration,
     AppOrder,
     AppPaymentCase,
@@ -22,6 +24,7 @@ from app.services.commercial_access import lock_commercial_user
 from app.services.media_grants import live_object
 from app.services.paypal_client import PayPalClient
 from app.services.paypal_orders import resolve_case
+from app.services.storage import ImageStorageError
 from tests.utils.app_user import app_authentication_headers
 from tests.utils.resources import SCOPE
 
@@ -390,3 +393,181 @@ def test_deletion_request_immediately_hides_public_content_and_media(
     db.expire_all()
     assert not live_object(db, image_key, datetime.now(UTC))
     assert not live_object(db, video_key, datetime.now(UTC))
+
+
+def test_admin_hosted_media_purge_is_confirmed_and_audited(
+    client: TestClient,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    superuser_token_headers: dict[str, str],
+) -> None:
+    headers, login_data = app_authentication_headers(client=client)
+    user_id = uuid.UUID(login_data["app_user"]["id"])
+    monkeypatch.setattr(settings, "APP_ACCOUNT_DELETION_DAYS", 14)
+    monkeypatch.setattr(
+        settings, "APP_ACCOUNT_DELETION_RETENTION_NOTICE", "Test media deletion policy."
+    )
+    request = client.post(
+        f"{settings.API_V1_STR}/app/users/me/deletion-request",
+        headers=headers,
+        json={"confirm": True},
+    )
+    assert request.status_code == 200
+    request_id = uuid.UUID(request.json()["id"])
+    image_key = f"images/{user_id}/source.png"
+    video_key = f"videos/{user_id}/result.mp4"
+    upload = AppUpload(
+        app_user_id=user_id,
+        url=f"/uploads/{image_key}",
+        object_key=image_key,
+        content_type="image/png",
+        size=32,
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    task = AppVideoTask(
+        app_user_id=user_id,
+        idempotency_key=f"deletion-purge-{uuid.uuid4()}",
+        template_id="test",
+        upload_ids_json="[]",
+        model="test/model",
+        status="succeeded",
+        duration=5,
+        seed=1,
+        output_object_key=video_key,
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    db.add(upload)
+    db.add(task)
+    db.commit()
+
+    class Storage:
+        def __init__(self) -> None:
+            self.deleted: list[str] = []
+
+        def delete_object(self, key: str) -> None:
+            self.deleted.append(key)
+
+    storage = Storage()
+    monkeypatch.setattr(admin_app, "get_image_storage", lambda: storage)
+    path = f"{settings.API_V1_STR}/admin/app/account-deletion-requests/{request_id}/purge-hosted-media"
+    body = {"confirm": True, "reason": "Owner requested media removal"}
+    assert client.post(path, headers=headers, json=body).status_code == 404
+    assert (
+        client.post(
+            path,
+            headers=superuser_token_headers,
+            json={"reason": body["reason"]},
+        ).status_code
+        == 422
+    )
+    assert storage.deleted == []
+
+    first = client.post(path, headers=superuser_token_headers, json=body)
+    assert first.status_code == 200
+    assert first.headers["cache-control"] == "private, no-store"
+    assert first.json() == {
+        "request_id": str(request_id),
+        "uploads_deleted": 1,
+        "video_outputs_deleted": 1,
+        "remaining_uploads": 0,
+        "remaining_video_outputs": 0,
+    }
+    assert storage.deleted == [image_key, video_key]
+    db.expire_all()
+    stored_upload = db.get(AppUpload, upload.id)
+    stored_task = db.get(AppVideoTask, task.id)
+    assert stored_upload is not None and stored_upload.status == "deleted"
+    assert stored_task is not None and stored_task.output_object_key is None
+    logs = db.exec(
+        select(AppAdminOperationLog).where(
+            AppAdminOperationLog.target_id == request_id,
+            AppAdminOperationLog.target_type == "app_account_deletion_request",
+        )
+    ).all()
+    assert [log.action for log in logs].count(
+        "app_account_deletion.hosted_media_object_deleted"
+    ) == 2
+    assert any(log.action.endswith("hosted_media_purge_attempt") for log in logs)
+    assert any(log.action.endswith("hosted_media_purge_result") for log in logs)
+    assert all(image_key not in log.details_json for log in logs)
+    assert all(video_key not in log.details_json for log in logs)
+
+    repeated = client.post(path, headers=superuser_token_headers, json=body)
+    assert repeated.status_code == 200
+    assert repeated.json()["uploads_deleted"] == 0
+    assert repeated.json()["video_outputs_deleted"] == 0
+    assert storage.deleted == [image_key, video_key]
+
+
+def test_admin_hosted_media_purge_failure_is_audited_and_retryable(
+    client: TestClient,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    superuser_token_headers: dict[str, str],
+) -> None:
+    headers, login_data = app_authentication_headers(client=client)
+    user_id = uuid.UUID(login_data["app_user"]["id"])
+    monkeypatch.setattr(settings, "APP_ACCOUNT_DELETION_DAYS", 14)
+    monkeypatch.setattr(
+        settings, "APP_ACCOUNT_DELETION_RETENTION_NOTICE", "Test media deletion policy."
+    )
+    request = client.post(
+        f"{settings.API_V1_STR}/app/users/me/deletion-request",
+        headers=headers,
+        json={"confirm": True},
+    )
+    assert request.status_code == 200
+    request_id = uuid.UUID(request.json()["id"])
+    keys = [f"images/{user_id}/source-{index}.png" for index in (1, 2)]
+    for key in keys:
+        db.add(
+            AppUpload(
+                app_user_id=user_id,
+                url=f"/uploads/{key}",
+                object_key=key,
+                content_type="image/png",
+                size=32,
+                expires_at=datetime.now(UTC) + timedelta(hours=1),
+            )
+        )
+    db.commit()
+
+    class Storage:
+        def __init__(self) -> None:
+            self.fail = True
+            self.deleted: list[str] = []
+
+        def delete_object(self, object_key: str) -> None:
+            if self.fail and self.deleted:
+                raise ImageStorageError("R2 unavailable", 502)
+            self.deleted.append(object_key)
+
+    storage = Storage()
+    monkeypatch.setattr(admin_app, "get_image_storage", lambda: storage)
+    path = f"{settings.API_V1_STR}/admin/app/account-deletion-requests/{request_id}/purge-hosted-media"
+    body = {"confirm": True, "reason": "Owner requested media removal"}
+    failed = client.post(path, headers=superuser_token_headers, json=body)
+    assert failed.status_code == 502
+    assert "R2 unavailable" not in failed.text
+    db.expire_all()
+    uploads = db.exec(select(AppUpload).where(AppUpload.app_user_id == user_id)).all()
+    assert sorted(upload.status for upload in uploads) == ["active", "deleted"]
+    assert len(storage.deleted) == 1
+    actions = [
+        log.action
+        for log in db.exec(
+            select(AppAdminOperationLog).where(
+                AppAdminOperationLog.target_id == request_id
+            )
+        ).all()
+    ]
+    assert "app_account_deletion.hosted_media_purge_attempt" in actions
+    assert "app_account_deletion.hosted_media_purge_failed" in actions
+    assert actions.count("app_account_deletion.hosted_media_object_deleted") == 1
+
+    storage.fail = False
+    succeeded = client.post(path, headers=superuser_token_headers, json=body)
+    assert succeeded.status_code == 200
+    assert succeeded.json()["uploads_deleted"] == 1
+    assert set(storage.deleted) == set(keys)
+    assert len(storage.deleted) == 2

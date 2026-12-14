@@ -6,7 +6,14 @@ import pytest
 from fastapi import HTTPException
 from sqlmodel import Session
 
-from app.models import AppAccountDeletionRequest, AppUpload, AppUser, AppVideoTask
+from app.models import (
+    AppAccountDeletionRequest,
+    AppOrder,
+    AppPaymentCase,
+    AppUpload,
+    AppUser,
+    AppVideoTask,
+)
 from app.services.account_deletion_media import purge_account_hosted_media
 from app.services.storage import ImageStorage, ImageStorageError
 
@@ -187,3 +194,41 @@ def test_foreign_or_unsafe_object_key_blocks_purge(db: Session, key: str) -> Non
     db.refresh(upload)
     assert upload.status == "active"
     assert storage.deleted == []
+
+
+def test_unsettled_payment_blocks_media_purge(db: Session) -> None:
+    user, request = _request(db)
+    upload = _upload(db, user, f"images/{user.id}/a.png")
+    order = AppOrder(
+        app_user_id=user.id,
+        provider="apple",
+        product_id="test-item",
+        next_reconcile_at=datetime.now(UTC),
+    )
+    db.add(order)
+    db.flush()
+    case = AppPaymentCase(
+        order_id=order.id,
+        app_user_id=user.id,
+        kind="refund",
+        external_id=str(uuid.uuid4()),
+    )
+    db.add(case)
+    db.commit()
+    storage = DeletionStorage()
+
+    with pytest.raises(HTTPException) as error:
+        purge_account_hosted_media(db, request.id, cast(ImageStorage, storage))
+    assert error.value.status_code == 409
+    db.rollback()
+    assert storage.deleted == []
+
+    case.status = "resolved"
+    order.next_reconcile_at = None
+    db.add(case)
+    db.add(order)
+    db.commit()
+    result = purge_account_hosted_media(db, request.id, cast(ImageStorage, storage))
+    assert result.uploads_deleted == 1
+    db.refresh(upload)
+    assert upload.status == "deleted"

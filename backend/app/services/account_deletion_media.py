@@ -5,6 +5,7 @@ external identity, legacy URL media, or complete the deletion request.
 """
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -12,7 +13,14 @@ from fastapi import HTTPException
 from sqlalchemy import func
 from sqlmodel import Session, col, select
 
-from app.models import AppAccountDeletionRequest, AppUpload, AppUser, AppVideoTask
+from app.models import (
+    AppAccountDeletionRequest,
+    AppOrder,
+    AppPaymentCase,
+    AppUpload,
+    AppUser,
+    AppVideoTask,
+)
 from app.services.storage import ImageStorage
 
 INFLIGHT_TASK_STATUSES = (
@@ -54,6 +62,7 @@ def purge_account_hosted_media(
     storage: ImageStorage,
     *,
     batch_size: int = 50,
+    on_deleted: Callable[[Session, str, uuid.UUID], None] | None = None,
 ) -> HostedMediaPurgeResult:
     """Delete a bounded batch after intake; call again until both remain zero.
 
@@ -99,8 +108,30 @@ def purge_account_hosted_media(
             ~col(AppVideoTask.status).in_(TERMINAL_TASK_STATUSES),
         )
     ).one()
-    if active or pending_review or unknown_output_status:
-        raise HTTPException(409, "Settle active tasks and output reviews first")
+    open_payment_cases = session.exec(
+        select(func.count())
+        .select_from(AppPaymentCase)
+        .where(
+            AppPaymentCase.app_user_id == app_user_id,
+            AppPaymentCase.status != "resolved",
+        )
+    ).one()
+    reconciling_orders = session.exec(
+        select(func.count())
+        .select_from(AppOrder)
+        .where(
+            AppOrder.app_user_id == app_user_id,
+            col(AppOrder.next_reconcile_at).is_not(None),
+        )
+    ).one()
+    if (
+        active
+        or pending_review
+        or unknown_output_status
+        or open_payment_cases
+        or reconciling_orders
+    ):
+        raise HTTPException(409, "Settle tasks, reviews and payments first")
 
     uploads_deleted = 0
     video_outputs_deleted = 0
@@ -119,6 +150,8 @@ def purge_account_hosted_media(
         if upload.review_status == "pending":
             upload.review_status = "expired"
         session.add(upload)
+        if on_deleted is not None:
+            on_deleted(session, "upload", upload.id)
         session.commit()
         uploads_deleted += 1
 
@@ -143,6 +176,8 @@ def purge_account_hosted_media(
             task.deleted_at = datetime.now(UTC)
             task.updated_at = task.deleted_at
             session.add(task)
+            if on_deleted is not None:
+                on_deleted(session, "video_output", task.id)
             session.commit()
             video_outputs_deleted += 1
 

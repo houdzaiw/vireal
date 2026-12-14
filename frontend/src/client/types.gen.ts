@@ -2561,6 +2561,50 @@ export type HTTPValidationError = {
 };
 
 /**
+ * HostedMediaPurgeBody
+ */
+export type HostedMediaPurgeBody = {
+    /**
+     * Confirm
+     */
+    confirm: true;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Batch Size
+     */
+    batch_size?: number;
+};
+
+/**
+ * HostedMediaPurgePublic
+ */
+export type HostedMediaPurgePublic = {
+    /**
+     * Request Id
+     */
+    request_id: string;
+    /**
+     * Uploads Deleted
+     */
+    uploads_deleted: number;
+    /**
+     * Video Outputs Deleted
+     */
+    video_outputs_deleted: number;
+    /**
+     * Remaining Uploads
+     */
+    remaining_uploads: number;
+    /**
+     * Remaining Video Outputs
+     */
+    remaining_video_outputs: number;
+};
+
+/**
  * ItemCreate
  */
 export type ItemCreate = {
@@ -4630,6 +4674,36 @@ export type adminAppReadAccountDeletionRequestsResponses = {
 };
 
 export type adminAppReadAccountDeletionRequestsResponse = adminAppReadAccountDeletionRequestsResponses[keyof adminAppReadAccountDeletionRequestsResponses];
+
+export type adminAppPurgeAccountDeletionHostedMediaData = {
+    body: HostedMediaPurgeBody;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/account-deletion-requests/{request_id}/purge-hosted-media';
+};
+
+export type adminAppPurgeAccountDeletionHostedMediaErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminAppPurgeAccountDeletionHostedMediaError = adminAppPurgeAccountDeletionHostedMediaErrors[keyof adminAppPurgeAccountDeletionHostedMediaErrors];
+
+export type adminAppPurgeAccountDeletionHostedMediaResponses = {
+    /**
+     * Successful Response
+     */
+    200: HostedMediaPurgePublic;
+};
+
+export type adminAppPurgeAccountDeletionHostedMediaResponse = adminAppPurgeAccountDeletionHostedMediaResponses[keyof adminAppPurgeAccountDeletionHostedMediaResponses];
 
 export type adminAppReadAccountDeletionInventoryData = {
     body?: never;

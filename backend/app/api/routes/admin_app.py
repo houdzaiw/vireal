@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, or_
-from sqlmodel import SQLModel, col, select
+from sqlmodel import Field, SQLModel, col, select
 
 from app import crud
 from app.api.deps import (
@@ -65,10 +65,13 @@ from app.models import (
     User,
 )
 from app.models_resources import AppMediaReadGrant
+from app.services.account_deletion import deletion_policy
+from app.services.account_deletion_media import purge_account_hosted_media
 from app.services.app_identity import identity_providers, revoke_local_app_sessions
 from app.services.clerk_auth import ClerkAPIError, get_clerk_auth_service
 from app.services.paypal_client import PayPalError, get_paypal_client
 from app.services.paypal_replacement import approve_replacement
+from app.services.storage import ImageStorageError, get_image_storage
 
 router = APIRouter(
     prefix="/admin/app",
@@ -78,6 +81,20 @@ router = APIRouter(
         Depends(get_current_active_superuser),
     ],
 )
+
+
+class HostedMediaPurgeBody(SQLModel):
+    confirm: Literal[True]
+    reason: str = Field(min_length=10, max_length=500)
+    batch_size: int = Field(default=25, ge=1, le=25)
+
+
+class HostedMediaPurgePublic(SQLModel):
+    request_id: uuid.UUID
+    uploads_deleted: int
+    video_outputs_deleted: int
+    remaining_uploads: int
+    remaining_video_outputs: int
 
 
 @router.get(
@@ -116,6 +133,92 @@ def read_account_deletion_requests(
         ],
         count=count,
     )
+
+
+@router.post(
+    "/account-deletion-requests/{request_id}/purge-hosted-media",
+    response_model=HostedMediaPurgePublic,
+)
+def purge_account_deletion_hosted_media(
+    request_id: uuid.UUID,
+    body: HostedMediaPurgeBody,
+    session: SessionDep,
+    response: Response,
+    current_admin: Annotated[User, Depends(get_current_active_superuser)],
+) -> HostedMediaPurgePublic:
+    """Explicit, audited batch step; never completes the account deletion."""
+    deletion_policy()
+    request = session.get(AppAccountDeletionRequest, request_id)
+    if request is None:
+        raise HTTPException(404, "Account deletion request not found")
+    if request.app_user_id is None or request.status == "completed":
+        raise HTTPException(409, "Open account deletion request required")
+    reason = body.reason.strip()
+    if len(reason) < 10:
+        raise HTTPException(422, "Reason must contain at least ten characters")
+
+    def log(action: str, details: dict[str, Any]) -> None:
+        session.add(
+            AppAdminOperationLog(
+                admin_user_id=current_admin.id,
+                admin_email=current_admin.email,
+                action=action,
+                target_type="app_account_deletion_request",
+                target_id=request_id,
+                summary=reason,
+                details_json=json.dumps(details),
+            )
+        )
+
+    log(
+        "app_account_deletion.hosted_media_purge_attempt",
+        {"batch_size": body.batch_size},
+    )
+    session.commit()
+
+    def audit_deleted(_session: SessionDep, kind: str, object_id: uuid.UUID) -> None:
+        log(
+            "app_account_deletion.hosted_media_object_deleted",
+            {"kind": kind, "object_id": str(object_id)},
+        )
+
+    try:
+        result = purge_account_hosted_media(
+            session,
+            request_id,
+            get_image_storage(),
+            batch_size=body.batch_size,
+            on_deleted=audit_deleted,
+        )
+    except ImageStorageError as exc:
+        session.rollback()
+        log(
+            "app_account_deletion.hosted_media_purge_failed",
+            {"storage_status_code": exc.status_code},
+        )
+        session.commit()
+        raise HTTPException(502, "Hosted media deletion failed; retry is safe") from exc
+    except HTTPException as exc:
+        session.rollback()
+        log(
+            "app_account_deletion.hosted_media_purge_blocked",
+            {"status_code": exc.status_code},
+        )
+        session.commit()
+        raise
+
+    log(
+        "app_account_deletion.hosted_media_purge_result",
+        {
+            "uploads_deleted": result.uploads_deleted,
+            "video_outputs_deleted": result.video_outputs_deleted,
+            "remaining_uploads": result.remaining_uploads,
+            "remaining_video_outputs": result.remaining_video_outputs,
+        },
+    )
+    session.commit()
+    response.headers["Cache-Control"] = "private, no-store"
+    return HostedMediaPurgePublic(request_id=request_id, **result.__dict__)
 
 
 @router.get(
