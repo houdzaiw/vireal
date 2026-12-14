@@ -27,6 +27,19 @@ INFLIGHT_TASK_STATUSES = (
 TERMINAL_TASK_STATUSES = ("succeeded", "failed", "canceled", "expired")
 
 
+def _require_owned_key(key: str, kind: str, app_user_id: uuid.UUID) -> None:
+    # Local storage uses images/... or videos/...; R2 can prepend a fixed
+    # namespace. Only the final path components identify account ownership.
+    parts = key.split("/")
+    if (
+        len(parts) < 3
+        or any(part in ("", ".", "..") or "\\" in part for part in parts)
+        or parts[-3] != kind
+        or parts[-2] != str(app_user_id)
+    ):
+        raise HTTPException(409, "Stored media ownership needs manual review")
+
+
 @dataclass(frozen=True)
 class HostedMediaPurgeResult:
     uploads_deleted: int
@@ -99,6 +112,7 @@ def purge_account_hosted_media(
         .limit(batch_size)
     ).all()
     for upload in uploads:
+        _require_owned_key(upload.object_key, "images", app_user_id)
         storage.delete_object(upload.object_key)
         upload.status = "deleted"
         upload.deleted_at = datetime.now(UTC)
@@ -122,6 +136,7 @@ def purge_account_hosted_media(
         ).all()
         for task in tasks:
             assert task.output_object_key is not None
+            _require_owned_key(task.output_object_key, "videos", app_user_id)
             storage.delete_object(task.output_object_key)
             task.output_object_key = None
             task.provider_output_url = None

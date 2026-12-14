@@ -172,3 +172,18 @@ def test_unfrozen_account_blocks_purge(db: Session) -> None:
     db.refresh(upload)
     assert upload.status == "active"
     assert storage.deleted == []
+
+
+@pytest.mark.parametrize("key", ["images/other-user/a.png", "images/../a.png"])
+def test_foreign_or_unsafe_object_key_blocks_purge(db: Session, key: str) -> None:
+    user, request = _request(db)
+    upload = _upload(db, user, key)
+    storage = DeletionStorage()
+
+    with pytest.raises(HTTPException) as error:
+        purge_account_hosted_media(db, request.id, cast(ImageStorage, storage))
+    assert error.value.status_code == 409
+    db.rollback()
+    db.refresh(upload)
+    assert upload.status == "active"
+    assert storage.deleted == []
