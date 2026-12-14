@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, case, or_
 from sqlalchemy.exc import DisconnectionError, InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as DatabaseTimeoutError
 from sqlmodel import Session, col, select
@@ -559,9 +559,20 @@ def cleanup_expired_media(*, storage: ImageStorage | None = None) -> int:
             session.exec(
                 select(AppUpload)
                 .where(
-                    AppUpload.status == "active",
-                    AppUpload.expires_at <= now,
+                    or_(
+                        and_(
+                            col(AppUpload.status) == "active",
+                            col(AppUpload.expires_at) <= now,
+                        ),
+                        col(AppUpload.status) == "cleanup_pending",
+                    ),
                 )
+                .order_by(
+                    case((col(AppUpload.status) == "cleanup_pending", 0), else_=1),
+                    col(AppUpload.expires_at),
+                    col(AppUpload.id),
+                )
+                .with_for_update(skip_locked=True)
                 .limit(100)
             ).all()
         )

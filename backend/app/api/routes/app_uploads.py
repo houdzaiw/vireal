@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -25,6 +26,7 @@ from app.services.storage import (
 )
 
 router = APIRouter(prefix="/app/uploads", tags=["app uploads"])
+logger = logging.getLogger(__name__)
 
 
 @router.post("/images", response_model=AppUploadPublic)
@@ -94,7 +96,33 @@ async def upload_app_image(
         session.refresh(upload)
     except (SQLAlchemyError, HTTPException) as exc:
         session.rollback()
-        await run_in_threadpool(image_storage.delete_object, stored_image.object_key)
+        try:
+            await run_in_threadpool(
+                image_storage.delete_object, stored_image.object_key
+            )
+        except ImageStorageError as cleanup_exc:
+            # A policy/eligibility change can win while storage is in flight.
+            # For a policy/eligibility rejection with a healthy database, keep
+            # the key in a non-readable row so the Worker can retry cleanup.
+            if not isinstance(exc, HTTPException):
+                raise HTTPException(
+                    503, "Unable to clean up image upload"
+                ) from cleanup_exc
+            upload.status = "cleanup_pending"
+            upload.review_status = "expired"
+            upload.expires_at = datetime.now(UTC)
+            session.add(upload)
+            try:
+                session.commit()
+            except SQLAlchemyError as record_exc:
+                session.rollback()
+                raise HTTPException(
+                    503, "Unable to track image cleanup"
+                ) from record_exc
+            logger.error(
+                "Upload cleanup queued after storage deletion failed",
+                extra={"app_upload_id": str(upload.id)},
+            )
         if isinstance(exc, HTTPException):
             raise
         raise HTTPException(status_code=500, detail="Unable to record image upload")
