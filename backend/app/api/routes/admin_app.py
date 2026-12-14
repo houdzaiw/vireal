@@ -66,7 +66,10 @@ from app.models import (
 )
 from app.models_resources import AppMediaReadGrant
 from app.services.account_deletion import deletion_policy
-from app.services.account_deletion_media import purge_account_hosted_media
+from app.services.account_deletion_media import (
+    INFLIGHT_TASK_STATUSES,
+    purge_account_hosted_media,
+)
 from app.services.app_identity import identity_providers, revoke_local_app_sessions
 from app.services.clerk_auth import ClerkAPIError, get_clerk_auth_service
 from app.services.paypal_client import PayPalError, get_paypal_client
@@ -311,17 +314,7 @@ def read_account_deletion_inventory(
         "inflight_video_tasks": count_rows(
             AppVideoTask,
             AppVideoTask.app_user_id == app_user_id,
-            col(AppVideoTask.status).in_(
-                (
-                    "submitting",
-                    "submission_unknown",
-                    "pending",
-                    "running",
-                    "rendering_demo",
-                    "saving",
-                    "processing",  # Historical status, if any, remains a blocker.
-                )
-            ),
+            col(AppVideoTask.status).in_(INFLIGHT_TASK_STATUSES),
         ),
         "open_payment_cases": count_rows(
             AppPaymentCase,
@@ -337,9 +330,22 @@ def read_account_deletion_inventory(
             AppUpload,
             AppUpload.app_user_id == app_user_id,
         ),
+        # A deleted upload retains its historical object key in the row, but
+        # storage deletion succeeded before that status was committed.
+        "upload_objects_pending_deletion": count_rows(
+            AppUpload,
+            AppUpload.app_user_id == app_user_id,
+            AppUpload.status != "deleted",
+        ),
         "video_output_object_keys": count_rows(
             AppVideoTask,
             AppVideoTask.app_user_id == app_user_id,
+            col(AppVideoTask.output_object_key).is_not(None),
+        ),
+        "video_outputs_awaiting_review": count_rows(
+            AppVideoTask,
+            AppVideoTask.app_user_id == app_user_id,
+            AppVideoTask.delivery_review_status == "pending",
             col(AppVideoTask.output_object_key).is_not(None),
         ),
         "profile_avatar_urls": count_rows(

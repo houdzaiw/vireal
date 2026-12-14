@@ -52,8 +52,10 @@ const inventoryLabels: Record<string, string> = {
   inflight_video_tasks: "Video tasks still running",
   open_payment_cases: "Payment cases still open",
   orders_scheduled_for_reconciliation: "Orders awaiting reconciliation",
-  upload_object_keys: "Upload object keys to check",
-  video_output_object_keys: "Video output object keys to check",
+  upload_object_keys: "Upload key records retained",
+  upload_objects_pending_deletion: "Uploads awaiting storage deletion",
+  video_output_object_keys: "Video outputs awaiting storage deletion",
+  video_outputs_awaiting_review: "Video outputs awaiting review",
   profile_avatar_urls: "Profile avatar URLs to check",
   generation_reference_image_urls: "Legacy reference image URLs to check",
   generation_character_image_urls: "Legacy character image URLs to check",
@@ -217,19 +219,29 @@ function AccountDeletionQueue() {
         >
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="font-semibold">Linked records</h2>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSelectedRequestId(null)}
-            >
-              Close
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void inventory.refetch()}
+              >
+                Refresh counts
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedRequestId(null)}
+              >
+                Close
+              </Button>
+            </div>
           </div>
           <p className="mb-3 text-sm text-muted-foreground">
-            Read-only database counts. The running, open, reconciliation and
-            object-key and URL counts overlap the totals above. Verify provider
-            state, retention rules and external storage before completing
-            deletion.
+            Read-only database counts. Deleted uploads retain key records for
+            audit, while the pending count tracks objects still requiring
+            storage deletion. These counts overlap the totals above. Verify
+            provider state, retention rules and external storage before
+            completing deletion.
           </p>
           {inventory.isPending ? (
             <p className="text-muted-foreground">Loading counts...</p>

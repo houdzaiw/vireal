@@ -168,7 +168,9 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
     assert inventory.json()["counts"]["inflight_video_tasks"] == 0
     assert inventory.json()["counts"]["open_payment_cases"] == 0
     assert inventory.json()["counts"]["upload_object_keys"] == 0
+    assert inventory.json()["counts"]["upload_objects_pending_deletion"] == 0
     assert inventory.json()["counts"]["video_output_object_keys"] == 0
+    assert inventory.json()["counts"]["video_outputs_awaiting_review"] == 0
     assert inventory.json()["counts"]["profile_avatar_urls"] == 0
     assert inventory.json()["counts"]["generation_reference_image_urls"] == 0
     assert inventory.json()["counts"]["generation_character_image_urls"] == 0
@@ -353,7 +355,9 @@ def test_deletion_request_immediately_hides_public_content_and_media(
     assert inventory.json()["counts"]["video_tasks"] == 1
     assert inventory.json()["counts"]["generations"] == 1
     assert inventory.json()["counts"]["upload_object_keys"] == 1
+    assert inventory.json()["counts"]["upload_objects_pending_deletion"] == 1
     assert inventory.json()["counts"]["video_output_object_keys"] == 1
+    assert inventory.json()["counts"]["video_outputs_awaiting_review"] == 0
     assert inventory.json()["counts"]["profile_avatar_urls"] == 1
     assert inventory.json()["counts"]["generation_reference_image_urls"] == 1
     assert inventory.json()["counts"]["generation_character_image_urls"] == 1
@@ -499,6 +503,14 @@ def test_admin_hosted_media_purge_is_confirmed_and_audited(
     assert any(log.action.endswith("hosted_media_purge_result") for log in logs)
     assert all(image_key not in log.details_json for log in logs)
     assert all(video_key not in log.details_json for log in logs)
+    inventory = client.get(
+        f"{settings.API_V1_STR}/admin/app/account-deletion-requests/{request_id}/inventory",
+        headers=superuser_token_headers,
+    )
+    assert inventory.status_code == 200
+    assert inventory.json()["counts"]["upload_object_keys"] == 1
+    assert inventory.json()["counts"]["upload_objects_pending_deletion"] == 0
+    assert inventory.json()["counts"]["video_output_object_keys"] == 0
 
     repeated = client.post(path, headers=superuser_token_headers, json=body)
     assert repeated.status_code == 200
@@ -561,6 +573,13 @@ def test_admin_hosted_media_purge_failure_is_audited_and_retryable(
     uploads = db.exec(select(AppUpload).where(AppUpload.app_user_id == user_id)).all()
     assert sorted(upload.status for upload in uploads) == ["active", "deleted"]
     assert len(storage.deleted) == 1
+    inventory = client.get(
+        f"{settings.API_V1_STR}/admin/app/account-deletion-requests/{request_id}/inventory",
+        headers=superuser_token_headers,
+    )
+    assert inventory.status_code == 200
+    assert inventory.json()["counts"]["upload_object_keys"] == 2
+    assert inventory.json()["counts"]["upload_objects_pending_deletion"] == 1
     actions = [
         log.action
         for log in db.exec(
