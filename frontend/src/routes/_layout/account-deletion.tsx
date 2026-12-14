@@ -54,6 +54,11 @@ const inventoryLabels: Record<string, string> = {
   orders_scheduled_for_reconciliation: "Orders awaiting reconciliation",
   upload_object_keys: "Upload object keys to check",
   video_output_object_keys: "Video output object keys to check",
+  profile_avatar_urls: "Profile avatar URLs to check",
+  generation_reference_image_urls: "Legacy reference image URLs to check",
+  generation_character_image_urls: "Legacy character image URLs to check",
+  generation_output_urls: "Legacy output URLs to check",
+  provider_output_urls: "Provider output URLs to check",
   media_read_grants: "Short-lived media read grants",
 }
 
@@ -222,8 +227,9 @@ function AccountDeletionQueue() {
           </div>
           <p className="mb-3 text-sm text-muted-foreground">
             Read-only database counts. The running, open, reconciliation and
-            object-key counts overlap the totals above. Verify provider state,
-            retention rules and external storage before completing deletion.
+            object-key and URL counts overlap the totals above. Verify provider
+            state, retention rules and external storage before completing
+            deletion.
           </p>
           {inventory.isPending ? (
             <p className="text-muted-foreground">Loading counts...</p>

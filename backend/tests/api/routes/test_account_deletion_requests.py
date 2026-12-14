@@ -166,6 +166,11 @@ def test_deletion_request_is_explicit_idempotent_and_stops_new_commerce(
     assert inventory.json()["counts"]["open_payment_cases"] == 0
     assert inventory.json()["counts"]["upload_object_keys"] == 0
     assert inventory.json()["counts"]["video_output_object_keys"] == 0
+    assert inventory.json()["counts"]["profile_avatar_urls"] == 0
+    assert inventory.json()["counts"]["generation_reference_image_urls"] == 0
+    assert inventory.json()["counts"]["generation_character_image_urls"] == 0
+    assert inventory.json()["counts"]["generation_output_urls"] == 0
+    assert inventory.json()["counts"]["provider_output_urls"] == 0
 
     # Every provider and delivery phase must block a premature fulfillment.
     for status in (
@@ -256,6 +261,10 @@ def test_deletion_request_immediately_hides_public_content_and_media(
     )
     assert content.status_code == 200
     content_id = content.json()["id"]
+    owner = db.get(AppUser, user_id)
+    assert owner is not None
+    owner.avatar_url = "https://example.invalid/avatar.png"
+    db.add(owner)
 
     now = datetime.now(UTC)
     image_key = f"images/{user_id}/synthetic.png"
@@ -278,6 +287,7 @@ def test_deletion_request_immediately_hides_public_content_and_media(
         duration=5,
         seed=1,
         status="succeeded",
+        provider_output_url="https://replicate.delivery/synthetic.mp4",
         output_object_key=video_key,
         expires_at=now + timedelta(hours=1),
     )
@@ -302,6 +312,8 @@ def test_deletion_request_immediately_hides_public_content_and_media(
         model="legacy",
         status="succeeded",
         prompt="legacy work",
+        reference_image_url="https://example.invalid/reference.png",
+        character_image_url="https://example.invalid/character.png",
         output_url="https://example.invalid/legacy.mp4",
     )
     db.add(generation)
@@ -339,6 +351,11 @@ def test_deletion_request_immediately_hides_public_content_and_media(
     assert inventory.json()["counts"]["generations"] == 1
     assert inventory.json()["counts"]["upload_object_keys"] == 1
     assert inventory.json()["counts"]["video_output_object_keys"] == 1
+    assert inventory.json()["counts"]["profile_avatar_urls"] == 1
+    assert inventory.json()["counts"]["generation_reference_image_urls"] == 1
+    assert inventory.json()["counts"]["generation_character_image_urls"] == 1
+    assert inventory.json()["counts"]["generation_output_urls"] == 1
+    assert inventory.json()["counts"]["provider_output_urls"] == 1
     assert inventory.json()["counts"]["inflight_video_tasks"] == 0
     assert inventory.json()["counts"]["media_read_grants"] == 2
     assert not any(

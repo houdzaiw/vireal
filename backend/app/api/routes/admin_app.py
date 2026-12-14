@@ -232,6 +232,31 @@ def read_account_deletion_inventory(
             AppVideoTask.app_user_id == app_user_id,
             col(AppVideoTask.output_object_key).is_not(None),
         ),
+        "profile_avatar_urls": count_rows(
+            AppUser,
+            AppUser.id == app_user_id,
+            col(AppUser.avatar_url).is_not(None),
+        ),
+        "generation_reference_image_urls": count_rows(
+            AppGeneration,
+            AppGeneration.app_user_id == app_user_id,
+            col(AppGeneration.reference_image_url).is_not(None),
+        ),
+        "generation_character_image_urls": count_rows(
+            AppGeneration,
+            AppGeneration.app_user_id == app_user_id,
+            col(AppGeneration.character_image_url).is_not(None),
+        ),
+        "generation_output_urls": count_rows(
+            AppGeneration,
+            AppGeneration.app_user_id == app_user_id,
+            col(AppGeneration.output_url).is_not(None),
+        ),
+        "provider_output_urls": count_rows(
+            AppVideoTask,
+            AppVideoTask.app_user_id == app_user_id,
+            col(AppVideoTask.provider_output_url).is_not(None),
+        ),
         "media_read_grants": count_rows(
             AppMediaReadGrant,
             or_(
