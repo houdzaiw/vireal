@@ -571,6 +571,10 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 # requests deletion; administrative review remains available.
                 "backend/app/crud.py",
                 "backend/app/services/account_deletion.py",
+                # A manual, bounded R2 media purge leaves deletion completion
+                # and financial retention for a separate reviewed operation.
+                "backend/app/services/account_deletion_media.py",
+                "backend/tests/services/test_account_deletion_media.py",
                 # Resolving a payment case cannot release a separate account
                 # deletion hold and reopen checkout.
                 "backend/app/services/paypal_orders.py",
