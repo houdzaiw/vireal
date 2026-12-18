@@ -431,6 +431,15 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                     )
                 elif name == "worksPage":
                     candidate = candidate.replace(
+                        "你的生成任务与作品会显示在这里，可先到首页查看创作流程。",
+                        "选择一个效果，上传照片生成你的第一条 AI 视频。",
+                        1,
+                    ).replace(
+                        'data-route="home">查看创作流程</button>',
+                        'data-route="home">开始创作</button>',
+                        1,
+                    )
+                    candidate = candidate.replace(
                         "${reviewAwareStatusText(task)}",
                         "${statusText(task.status)}",
                         1,

@@ -959,7 +959,7 @@
       const category = categoryFor(effect)
       return `<div class="list-item"><button class="list-thumb" data-open-task="${task.id}">${effect ? surface(effect, category, index) : ""}</button><div class="list-content"><strong>${esc(task.effect_title || task.template_id)} · ${task.duration} 秒</strong><span>${formatDate(task.created_at)} · ${task.coin_cost ?? 0} ✦</span></div><button class="status-chip ${["failed", "canceled", "expired"].includes(task.status) ? "failed" : task.status === "succeeded" ? "" : "pending"}" data-open-task="${task.id}">${reviewAwareStatusText(task)}</button>${terminalStatuses.has(task.status) && task.status !== "expired" && task.content_review_status !== "pending" ? `<button class="icon-button" style="min-width:36px;min-height:36px" data-delete-task="${task.id}" aria-label="删除作品">${icons.trash}</button>` : ""}</div>`
     }).join("")
-    return shell(`<section class="page screen-page page-enter">${header()}<h1 class="screen-title">我的作品</h1><p class="screen-copy">生成任务与结果统一保存在当前账户下。</p>${rows ? `<div class="list-stack">${rows}</div>` : `<div class="empty-panel">${icons.works}<h2>还没有作品</h2><p>选择一个效果，上传照片生成你的第一条 AI 视频。</p><button class="primary-button" style="margin-top:18px;padding:0 20px" data-route="home">开始创作</button></div>`}</section>`, "works")
+    return shell(`<section class="page screen-page page-enter">${header()}<h1 class="screen-title">我的作品</h1><p class="screen-copy">生成任务与结果统一保存在当前账户下。</p>${rows ? `<div class="list-stack">${rows}</div>` : `<div class="empty-panel">${icons.works}<h2>还没有作品</h2><p>你的生成任务与作品会显示在这里，可先到首页查看创作流程。</p><button class="primary-button" style="margin-top:18px;padding:0 20px" data-route="home">查看创作流程</button></div>`}</section>`, "works")
   }
 
   function walletPage() {
