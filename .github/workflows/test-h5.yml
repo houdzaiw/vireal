@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - codex/pilot-five-global-one-20261101
   pull_request:
 
 permissions:
