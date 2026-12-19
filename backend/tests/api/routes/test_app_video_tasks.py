@@ -49,6 +49,11 @@ def clean_video_task_tables(db: Session) -> Generator[None]:
     db.commit()
 
 
+@pytest.fixture(autouse=True)
+def enable_test_video_submissions(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "APP_VIDEO_SUBMISSIONS_ENABLED", True)
+
+
 class FakeProvider:
     def __init__(
         self,

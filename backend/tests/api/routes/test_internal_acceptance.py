@@ -85,6 +85,7 @@ def internal(client, monkeypatch, tmp_path):
         "LOCAL_DEMO_ENABLED": False,
         "APP_LEGACY_VIDEO_TASKS_ENABLED": False,
         "LOCAL_UPLOAD_DIR": str(tmp_path),
+        "APP_VIDEO_SUBMISSIONS_ENABLED": True,
     }.items():
         monkeypatch.setattr(settings, key, value)
     return clerk, headers, user_id

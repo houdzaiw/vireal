@@ -665,6 +665,7 @@ def test_historical_unknown_requires_evidence_and_admin_access(
 def test_selected_catalog_blocks_deep_links_recommendations_and_submission(
     client, db, monkeypatch
 ):
+    monkeypatch.setattr(settings, "APP_VIDEO_SUBMISSIONS_ENABLED", True)
     category = AppEffectCategory(
         slug=str(uuid.uuid4()),
         name_zh="测试",

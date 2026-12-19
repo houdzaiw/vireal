@@ -22,6 +22,11 @@ from tests.utils.app_user import app_authentication_headers
 PNG_BYTES = b"\x89PNG\r\n\x1a\napp-test-image"
 
 
+@pytest.fixture(autouse=True)
+def enable_test_uploads(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "APP_VIDEO_SUBMISSIONS_ENABLED", True)
+
+
 def test_read_and_update_app_profile(client: TestClient) -> None:
     headers, login_data = app_authentication_headers(client=client)
     app_user = login_data["app_user"]

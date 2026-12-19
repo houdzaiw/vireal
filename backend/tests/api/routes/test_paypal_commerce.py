@@ -776,6 +776,7 @@ def test_concurrent_cross_model_reservation_rejects_31st(client, db, monkeypatch
     )
 
     provider = FakeProvider()
+    monkeypatch.setattr(settings, "APP_VIDEO_SUBMISSIONS_ENABLED", True)
     _enable_mock_replicate(monkeypatch, provider)
     monkeypatch.setattr(settings, "LOCAL_DEMO_ENABLED", False)
     _, base = app_authentication_headers(client=client)
