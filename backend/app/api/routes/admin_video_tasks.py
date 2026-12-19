@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import and_, func, or_
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import Field, SQLModel, col, select
@@ -23,6 +23,7 @@ from app.models import (
     AppAdminOperationLog,
     AppCoinLedger,
     AppCoinLedgerPublic,
+    AppUpload,
     AppUser,
     AppVideoTask,
     User,
@@ -50,6 +51,7 @@ router = APIRouter(
 class AdminVideoTaskPublic(SQLModel):
     id: uuid.UUID
     app_user_id: uuid.UUID
+    upload_ids: list[uuid.UUID] = Field(default_factory=list)
     effect_id: uuid.UUID | None
     template_id: str
     model: str
@@ -124,6 +126,9 @@ def _review_filter() -> ColumnElement[bool]:
 
 def _serialize(session: SessionDep, task: AppVideoTask) -> AdminVideoTaskPublic:
     payload = AdminVideoTaskPublic.model_validate(task)
+    payload.upload_ids = [
+        uuid.UUID(value) for value in json.loads(task.upload_ids_json)
+    ]
     payload.needs_review = bool(
         session.exec(
             select(AppVideoTask.id).where(AppVideoTask.id == task.id, _review_filter())
@@ -272,6 +277,56 @@ def read_video_for_review(
     )
 
 
+@router.get("/{task_id}/review-source-image/{upload_id}", response_class=Response)
+def read_source_image_for_review(
+    session: SessionDep,
+    task_id: uuid.UUID,
+    upload_id: uuid.UUID,
+    current_admin: User = Depends(get_current_active_superuser),
+) -> Response:
+    task = session.get(AppVideoTask, task_id)
+    if task is None:
+        raise HTTPException(404, "Video task not found")
+    if (
+        task.status != "succeeded"
+        or task.delivery_review_status != "pending"
+        or task.expires_at <= datetime.now(UTC)
+    ):
+        raise HTTPException(409, "Video is not awaiting content review")
+    if str(upload_id) not in json.loads(task.upload_ids_json):
+        raise HTTPException(404, "Source image does not belong to this task")
+    upload = session.get(AppUpload, upload_id)
+    if (
+        upload is None
+        or upload.app_user_id != task.app_user_id
+        or upload.status != "active"
+        or upload.review_status != "approved"
+        or upload.expires_at <= datetime.now(UTC)
+    ):
+        raise HTTPException(409, "Source image is unavailable for review")
+    try:
+        image = get_image_storage().read_app_image(upload.url)
+    except ImageStorageError as exc:
+        raise HTTPException(exc.status_code, exc.detail) from exc
+    crud.create_app_admin_operation_log(
+        session=session,
+        admin_user=current_admin,
+        action="video_task.review_source_image_opened",
+        target_type="video_task",
+        target_id=task.id,
+        summary="Private source image preview opened for output review",
+        details={"upload_id": str(upload_id)},
+    )
+    return Response(
+        content=image.content,
+        media_type=image.content_type,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.post("/{task_id}/content-review", response_model=AdminVideoTaskPublic)
 def review_video_delivery(
     session: SessionDep,
@@ -331,6 +386,21 @@ def review_video_delivery(
         ).first()
         if preview is None:
             raise HTTPException(409, "Open the private video before approval")
+        source_previews = session.exec(
+            select(AppAdminOperationLog.details_json).where(
+                AppAdminOperationLog.admin_user_id == current_admin.id,
+                AppAdminOperationLog.target_type == "video_task",
+                AppAdminOperationLog.target_id == task.id,
+                AppAdminOperationLog.action == "video_task.review_source_image_opened",
+                col(AppAdminOperationLog.created_at) >= now - timedelta(minutes=15),
+            )
+        ).all()
+        opened_upload_ids = {
+            json.loads(details).get("upload_id") for details in source_previews
+        }
+        source_ids = set(json.loads(task.upload_ids_json))
+        if not source_ids or not source_ids.issubset(opened_upload_ids):
+            raise HTTPException(409, "Open every source image before approval")
         if (
             len(body.review_checks) != len(REQUIRED_VIDEO_REVIEW_CHECKS)
             or set(body.review_checks) != REQUIRED_VIDEO_REVIEW_CHECKS

@@ -27,7 +27,7 @@ from app.services.replicate_video import (
     ReplicateAPIError,
     ReplicateConfigurationError,
 )
-from app.services.storage import ImageStorageError, StoredVideo, VideoStream
+from app.services.storage import ImageStorageError, ReadImage, StoredVideo, VideoStream
 from app.services.video_generation import VideoTaskStatus, VideoTaskSubmission
 from app.workers.video_tasks import process_next_video_task
 from tests.utils.app_user import app_authentication_headers
@@ -132,6 +132,10 @@ class FakeVideoStorage:
             close=lambda: None,
             size=len(self.stored_content),
         )
+
+    def read_app_image(self, url: str) -> ReadImage:
+        assert url
+        return ReadImage(content=PNG_BYTES, content_type="image/png")
 
     def delete_object(self, object_key: str) -> None:
         self.deleted.append(object_key)
@@ -761,6 +765,27 @@ def test_mocked_upload_prediction_webhook_worker_and_playback_flow(
         admin_task_root + "/review-video", headers=superuser_token_headers
     )
     assert refreshed_preview.status_code == 200
+    assert (
+        client.post(
+            admin_task_root + "/content-review",
+            headers=superuser_token_headers,
+            json=review_body,
+        ).status_code
+        == 409
+    )
+    source_path = admin_task_root + f"/review-source-image/{upload['id']}"
+    assert client.get(source_path, headers=headers).status_code == 404
+    assert (
+        client.get(
+            admin_task_root + f"/review-source-image/{uuid.uuid4()}",
+            headers=superuser_token_headers,
+        ).status_code
+        == 404
+    )
+    source_preview = client.get(source_path, headers=superuser_token_headers)
+    assert source_preview.status_code == 200
+    assert source_preview.content == PNG_BYTES
+    assert source_preview.headers["cache-control"] == "private, no-store"
     incomplete = client.post(
         admin_task_root + "/content-review",
         headers=superuser_token_headers,

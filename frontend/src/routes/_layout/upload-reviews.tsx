@@ -25,6 +25,14 @@ const reviewChecks = [
     id: "content_safety",
     label: "未发现色情露骨、未授权角色或商标、冒充及欺骗性内容",
   },
+  {
+    id: "subject_visibility",
+    label: "目标主体足够清楚，背景人物或其他动物不会被误作主体",
+  },
+  {
+    id: "image_quality",
+    label: "脸和关键特征无严重遮挡、暗部、过曝或模糊，姿态适合目标动作",
+  },
 ] as const
 
 export const Route = createFileRoute("/_layout/upload-reviews")({

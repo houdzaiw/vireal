@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test"
 
 const taskId = "00000000-0000-4000-8000-000000000001"
 const userId = "00000000-0000-4000-8000-000000000002"
+const uploadId = "00000000-0000-4000-8000-000000000003"
 
 async function mockAdmin(page: Page, superuser = true) {
   await page.addInitScript(() =>
@@ -32,6 +33,7 @@ function task(overrides: Record<string, unknown> = {}) {
   return {
     id: taskId,
     app_user_id: userId,
+    upload_ids: [uploadId],
     effect_id: null,
     template_id: "dance-1",
     model: "wan-video/wan-2.7-r2v",
@@ -181,6 +183,17 @@ for (const decision of ["approve", "reject"] as const) {
       route.fulfill({ json: pending }),
     )
     let previews = 0
+    let sourcePreviews = 0
+    await page.route(
+      `**/api/v1/admin/app/video-tasks/${taskId}/review-source-image/${uploadId}`,
+      (route) => {
+        sourcePreviews++
+        return route.fulfill({
+          contentType: "image/png",
+          body: Buffer.from("synthetic source image"),
+        })
+      },
+    )
     await page.route(
       `**/api/v1/admin/app/video-tasks/${taskId}/review-video`,
       (route) => {
@@ -204,6 +217,11 @@ for (const decision of ["approve", "reject"] as const) {
           reason: "Reviewed the synthetic output against policy",
         })
         expect(body.idempotency_key).toBeTruthy()
+        expect(body.review_checks).toEqual(
+          decision === "approve"
+            ? ["subject_continuity", "requested_motion", "visual_quality"]
+            : [],
+        )
         expect(body).not.toHaveProperty("delta")
         expect(route.request().headers().authorization).toBe(
           "Bearer qa-admin-token",
@@ -229,11 +247,20 @@ for (const decision of ["approve", "reject"] as const) {
     await page.getByRole("button", { name: "加载私有预览" }).click()
     await expect(page.getByLabel("待审核作品预览")).toBeVisible()
     await expect(action).toBeDisabled()
+    await page.getByRole("button", { name: "加载原图" }).click()
+    await expect(page.getByAltText("待比对的用户原图")).toBeVisible()
     await page
       .getByRole("checkbox", { name: "我已核查此视频并记录审核原因。" })
       .check()
+    if (decision === "approve") {
+      await expect(action).toBeDisabled()
+      await page.getByRole("checkbox", { name: /与原图核对脸/ }).check()
+      await page.getByRole("checkbox", { name: /承诺的动作清楚可见/ }).check()
+      await page.getByRole("checkbox", { name: /无明显畸形/ }).check()
+    }
     await action.click()
     await expect.poll(() => previews).toBe(1)
+    await expect.poll(() => sourcePreviews).toBe(1)
     await expect.poll(() => decisions).toBe(1)
   })
 }
@@ -297,6 +324,8 @@ test("source image review requires private preview and explicit decision", async
         "usage_rights",
         "effect_scope",
         "content_safety",
+        "subject_visibility",
+        "image_quality",
       ])
       decisions.push(body.decision)
       await route.fulfill({
@@ -323,6 +352,9 @@ test("source image review requires private preview and explicit decision", async
   await page.getByLabel(/素材符合本次预期用途/).check()
   await expect(approve).toBeDisabled()
   await page.getByLabel(/未发现色情露骨/).check()
+  await expect(approve).toBeDisabled()
+  await page.getByLabel(/目标主体足够清楚/).check()
+  await page.getByLabel(/脸和关键特征无严重遮挡/).check()
   await approve.click()
   await expect.poll(() => previews).toBe(1)
   await expect.poll(() => decisions).toEqual(["approve"])

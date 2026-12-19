@@ -441,7 +441,7 @@ export type AdminUploadReview = {
     /**
      * Review Checks
      */
-    review_checks?: Array<'usage_rights' | 'effect_scope' | 'content_safety'>;
+    review_checks?: Array<'usage_rights' | 'effect_scope' | 'content_safety' | 'subject_visibility' | 'image_quality'>;
 };
 
 /**
@@ -584,6 +584,10 @@ export type AdminVideoTaskContentReview = {
      * Decision
      */
     decision: 'approve' | 'reject';
+    /**
+     * Review Checks
+     */
+    review_checks?: Array<'subject_continuity' | 'requested_motion' | 'visual_quality'>;
 };
 
 /**
@@ -598,6 +602,10 @@ export type AdminVideoTaskPublic = {
      * App User Id
      */
     app_user_id: string;
+    /**
+     * Upload Ids
+     */
+    upload_ids?: Array<string>;
     /**
      * Effect Id
      */
@@ -6129,6 +6137,38 @@ export type adminVideoTasksReadVideoForReviewErrors = {
 export type adminVideoTasksReadVideoForReviewError = adminVideoTasksReadVideoForReviewErrors[keyof adminVideoTasksReadVideoForReviewErrors];
 
 export type adminVideoTasksReadVideoForReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type adminVideoTasksReadSourceImageForReviewData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+        /**
+         * Upload Id
+         */
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app/video-tasks/{task_id}/review-source-image/{upload_id}';
+};
+
+export type adminVideoTasksReadSourceImageForReviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type adminVideoTasksReadSourceImageForReviewError = adminVideoTasksReadSourceImageForReviewErrors[keyof adminVideoTasksReadSourceImageForReviewErrors];
+
+export type adminVideoTasksReadSourceImageForReviewResponses = {
     /**
      * Successful Response
      */

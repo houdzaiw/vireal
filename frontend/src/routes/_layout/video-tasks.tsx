@@ -20,6 +20,15 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { createIdempotencyKey } from "@/utils"
 
+const reviewChecks = [
+  {
+    id: "subject_continuity",
+    label: "与原图核对脸、毛色和配饰；项圈、吊牌、文字变化时拒绝",
+  },
+  { id: "requested_motion", label: "承诺的动作清楚可见，且没有明显越界" },
+  { id: "visual_quality", label: "无明显畸形、过曝、闪烁或场景突变" },
+] as const
+
 export const Route = createFileRoute("/_layout/video-tasks")({
   component: VideoTasks,
   beforeLoad: async () => {
@@ -37,10 +46,18 @@ function VideoTasks() {
   const [evidence, setEvidence] = useState("")
   const [confirmed, setConfirmed] = useState(false)
   const [reviewConfirmed, setReviewConfirmed] = useState(false)
+  const [checkedRules, setCheckedRules] = useState<string[]>([])
   const [preview, setPreview] = useState<{
     taskId: string
     url: string
   } | null>(null)
+  const [sourcePreviews, setSourcePreviews] = useState<
+    {
+      taskId: string
+      uploadId: string
+      url: string
+    }[]
+  >([])
   const selectedIdRef = useRef("")
   const [resolution, setResolution] =
     useState<AdminVideoTaskResolve["resolution"]>("not_submitted")
@@ -74,12 +91,18 @@ function VideoTasks() {
     },
     [preview],
   )
+  useEffect(() => {
+    return () => {
+      for (const source of sourcePreviews) URL.revokeObjectURL(source.url)
+    }
+  }, [sourcePreviews])
   const keyFor = (operation: string) => {
     const signature = JSON.stringify({
       selectedId,
       reason,
       evidence,
       resolution,
+      review_checks: checkedRules,
     })
     const previous = requestKeys.current.get(operation)
     if (previous?.signature === signature) return previous.key
@@ -155,6 +178,35 @@ function VideoTasks() {
     },
     onError: () => toast.error("私有预览加载失败，请核查权限和媒体存储。"),
   })
+  const loadSourcePreview = useMutation({
+    mutationFn: async ({
+      taskId,
+      uploadId,
+    }: {
+      taskId: string
+      uploadId: string
+    }) => {
+      const response = await AdminVideoTasksService.readSourceImageForReview({
+        path: { task_id: taskId, upload_id: uploadId },
+        responseType: "blob",
+      })
+      if (
+        !(response.data instanceof Blob) ||
+        !["image/jpeg", "image/png", "image/webp"].includes(response.data.type)
+      ) {
+        throw new Error("Invalid source image")
+      }
+      return { taskId, uploadId, blob: response.data }
+    },
+    onSuccess: ({ taskId, uploadId, blob }) => {
+      if (selectedIdRef.current !== taskId) return
+      setSourcePreviews((current) => [
+        ...current.filter((source) => source.uploadId !== uploadId),
+        { taskId, uploadId, url: URL.createObjectURL(blob) },
+      ])
+    },
+    onError: () => toast.error("原图加载失败，无法批准交付；请核查素材状态。"),
+  })
   const contentReview = useMutation({
     mutationFn: (decision: "approve" | "reject") =>
       AdminVideoTasksService.reviewVideoDelivery({
@@ -163,12 +215,20 @@ function VideoTasks() {
           decision,
           reason: reason.trim(),
           idempotency_key: keyFor(`content-review-${decision}`),
+          review_checks:
+            decision === "approve"
+              ? reviewChecks
+                  .map(({ id }) => id)
+                  .filter((id) => checkedRules.includes(id))
+              : [],
         },
       }),
     onSuccess: async (_response, decision) => {
       requestKeys.current.delete(`content-review-${decision}`)
       setPreview(null)
       setReviewConfirmed(false)
+      setCheckedRules([])
+      setSourcePreviews([])
       toast.success(
         decision === "approve"
           ? "已批准作品交付"
@@ -183,6 +243,7 @@ function VideoTasks() {
     reconcile.isPending ||
     resolve.isPending ||
     loadPreview.isPending ||
+    loadSourcePreview.isPending ||
     contentReview.isPending
   const canContentReview =
     task?.status === "succeeded" && task.delivery_review_status === "pending"
@@ -247,7 +308,9 @@ function VideoTasks() {
                     setEvidence("")
                     setConfirmed(false)
                     setReviewConfirmed(false)
+                    setCheckedRules([])
                     setPreview(null)
+                    setSourcePreviews([])
                     setResolution(
                       item.provider_task_id ? "failed" : "not_submitted",
                     )
@@ -344,8 +407,34 @@ function VideoTasks() {
                   <div className="space-y-3 rounded-lg border p-4">
                     <h3 className="font-semibold">作品交付前审核</h3>
                     <p className="text-sm text-muted-foreground">
-                      先加载私有视频并按审核规则核查内容。批准后用户才能播放和下载；拒绝会删除视频并按原扣点流水退回。
+                      先加载原图和私有视频，完整检查音画，并与原图比较。批准后用户才能播放和下载；拒绝会删除视频并按原扣点流水退回。
                     </p>
+                    {(task.upload_ids ?? []).map((uploadId) => (
+                      <Button
+                        key={uploadId}
+                        type="button"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() =>
+                          loadSourcePreview.mutate({
+                            taskId: task.id,
+                            uploadId,
+                          })
+                        }
+                      >
+                        加载原图
+                      </Button>
+                    ))}
+                    {sourcePreviews
+                      .filter((source) => source.taskId === task.id)
+                      .map((source) => (
+                        <img
+                          key={source.uploadId}
+                          src={source.url}
+                          alt="待比对的用户原图"
+                          className="max-h-[420px] max-w-full rounded-md border object-contain"
+                        />
+                      ))}
                     <Button
                       type="button"
                       variant="outline"
@@ -376,11 +465,58 @@ function VideoTasks() {
                       />
                       我已核查此视频并记录审核原因。
                     </label>
+                    <fieldset className="space-y-2 rounded border p-3">
+                      <legend className="px-1 text-sm font-medium">
+                        批准前逐项核查
+                      </legend>
+                      {reviewChecks.map(({ id, label }) => (
+                        <label
+                          key={id}
+                          className="flex items-start gap-2 text-sm"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checkedRules.includes(id)}
+                            disabled={
+                              busy ||
+                              preview?.taskId !== task.id ||
+                              !task.upload_ids?.every((id) =>
+                                sourcePreviews.some(
+                                  (source) =>
+                                    source.taskId === task.id &&
+                                    source.uploadId === id,
+                                ),
+                              )
+                            }
+                            onChange={(event) =>
+                              setCheckedRules((current) =>
+                                event.target.checked
+                                  ? [...current, id]
+                                  : current.filter((item) => item !== id),
+                              )
+                            }
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </fieldset>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
                         disabled={
-                          busy || !reviewConfirmed || reason.trim().length < 5
+                          busy ||
+                          !reviewConfirmed ||
+                          reason.trim().length < 5 ||
+                          preview?.taskId !== task.id ||
+                          !task.upload_ids?.length ||
+                          !task.upload_ids.every((id) =>
+                            sourcePreviews.some(
+                              (source) =>
+                                source.taskId === task.id &&
+                                source.uploadId === id,
+                            ),
+                          ) ||
+                          checkedRules.length !== reviewChecks.length
                         }
                         onClick={() => contentReview.mutate("approve")}
                       >
