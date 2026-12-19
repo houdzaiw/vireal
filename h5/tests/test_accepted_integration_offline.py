@@ -770,6 +770,9 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "backend/tests/api/routes/test_staging_login_acceptance.py",
                 "h5/src/vireal-app.js",
                 "h5/src/creative-preview.js",
+                # Reviewed CC0 pet input and compressed AI trial for the closed preview.
+                "h5/src/media/pet-orange-source.jpg",
+                "h5/src/media/pet-orange-trial.mp4",
                 "h5/outputs/vireal-wan-video-h5/prototype/vireal-auth.js",
                 "h5/package.json",
                 "h5/tests/browser/vireal-v1.2.spec.ts",
