@@ -1,0 +1,3 @@
+// Release builds use the production environment only.
+#include "Production.xcconfig"
+#include? "Production.local.xcconfig"

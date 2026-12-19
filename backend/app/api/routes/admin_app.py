@@ -2,9 +2,9 @@ import json
 import uuid
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import func
-from sqlmodel import col, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from sqlalchemy import func, or_
+from sqlmodel import Field, SQLModel, col, select
 
 from app import crud
 from app.api.deps import (
@@ -16,6 +16,10 @@ from app.api.routes.app_contents import serialize_app_content
 from app.core.config import settings
 from app.models import (
     AdminAppWalletPublic,
+    AppAccountDeletionInventoryPublic,
+    AppAccountDeletionRequest,
+    AppAccountDeletionRequestAdminPublic,
+    AppAccountDeletionRequestsPublic,
     AppAdminOperationLog,
     AppAdminOperationLogPublic,
     AppAdminOperationLogsPublic,
@@ -28,10 +32,14 @@ from app.models import (
     AppConfigUpdate,
     AppContent,
     AppContentAdminPublic,
+    AppContentImage,
     AppContentsAdminPublic,
+    AppDevice,
     AppGeneration,
     AppGenerationAdminPublic,
     AppGenerationsAdminPublic,
+    AppOrder,
+    AppOrderEvent,
     AppOrderEventPublic,
     AppOrderEventsPublic,
     AppOrderPublic,
@@ -39,21 +47,34 @@ from app.models import (
     AppPaymentCase,
     AppPaymentCasePublic,
     AppPaymentCaseResolve,
+    AppPayPalReplacement,
     AppPayPalReplacementApproval,
     AppPayPalReplacementPublic,
+    AppUpload,
     AppUser,
     AppUserAdminPublic,
     AppUserIdentity,
     AppUserPublic,
+    AppUserSession,
     AppUsersPublic,
     AppUserStatusUpdate,
+    AppVideoTask,
+    AppVideoTaskReport,
+    AppVideoTaskWebhookEvent,
     Message,
     User,
+)
+from app.models_resources import AppMediaReadGrant
+from app.services.account_deletion import deletion_policy
+from app.services.account_deletion_media import (
+    INFLIGHT_TASK_STATUSES,
+    purge_account_hosted_media,
 )
 from app.services.app_identity import identity_providers, revoke_local_app_sessions
 from app.services.clerk_auth import ClerkAPIError, get_clerk_auth_service
 from app.services.paypal_client import PayPalError, get_paypal_client
 from app.services.paypal_replacement import approve_replacement
+from app.services.storage import ImageStorageError, get_image_storage
 
 router = APIRouter(
     prefix="/admin/app",
@@ -63,6 +84,315 @@ router = APIRouter(
         Depends(get_current_active_superuser),
     ],
 )
+
+
+class HostedMediaPurgeBody(SQLModel):
+    confirm: Literal[True]
+    reason: str = Field(min_length=10, max_length=500)
+    batch_size: int = Field(default=25, ge=1, le=25)
+
+
+class HostedMediaPurgePublic(SQLModel):
+    request_id: uuid.UUID
+    uploads_deleted: int
+    video_outputs_deleted: int
+    remaining_uploads: int
+    remaining_video_outputs: int
+
+
+def require_deletion_purge_access(request: Request) -> None:
+    if settings.ENVIRONMENT != "local" and not settings.CLOUDFLARE_ACCESS_REQUIRED:
+        raise HTTPException(503, "Account media deletion requires Cloudflare Access")
+    require_cloudflare_access(request)
+
+
+@router.get(
+    "/account-deletion-requests", response_model=AppAccountDeletionRequestsPublic
+)
+def read_account_deletion_requests(
+    session: SessionDep,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    status: Literal["open", "requested", "processing", "completed"] | None = None,
+) -> AppAccountDeletionRequestsPublic:
+    """Expose the manual fulfillment queue only to the protected admin API."""
+    if status == "open":
+        filters = [AppAccountDeletionRequest.status != "completed"]
+    elif status:
+        filters = [AppAccountDeletionRequest.status == status]
+    else:
+        filters = []
+    count = session.exec(
+        select(func.count()).select_from(AppAccountDeletionRequest).where(*filters)
+    ).one()
+    requests = session.exec(
+        select(AppAccountDeletionRequest)
+        .where(*filters)
+        .order_by(
+            col(AppAccountDeletionRequest.requested_at),
+            col(AppAccountDeletionRequest.id),
+        )
+        .offset(skip)
+        .limit(limit)
+    ).all()
+    return AppAccountDeletionRequestsPublic(
+        data=[
+            AppAccountDeletionRequestAdminPublic.model_validate(request)
+            for request in requests
+        ],
+        count=count,
+    )
+
+
+@router.post(
+    "/account-deletion-requests/{request_id}/purge-hosted-media",
+    response_model=HostedMediaPurgePublic,
+    dependencies=[Depends(require_deletion_purge_access)],
+)
+def purge_account_deletion_hosted_media(
+    request_id: uuid.UUID,
+    body: HostedMediaPurgeBody,
+    session: SessionDep,
+    response: Response,
+    current_admin: Annotated[User, Depends(get_current_active_superuser)],
+) -> HostedMediaPurgePublic:
+    """Explicit, audited batch step; never completes the account deletion."""
+    deletion_policy()
+    request = session.get(AppAccountDeletionRequest, request_id)
+    if request is None:
+        raise HTTPException(404, "Account deletion request not found")
+    if request.app_user_id is None or request.status == "completed":
+        raise HTTPException(409, "Open account deletion request required")
+    reason = body.reason.strip()
+    if len(reason) < 10:
+        raise HTTPException(422, "Reason must contain at least ten characters")
+
+    def log(action: str, details: dict[str, Any]) -> None:
+        session.add(
+            AppAdminOperationLog(
+                admin_user_id=current_admin.id,
+                admin_email=current_admin.email,
+                action=action,
+                target_type="app_account_deletion_request",
+                target_id=request_id,
+                summary=reason,
+                details_json=json.dumps(details),
+            )
+        )
+
+    log(
+        "app_account_deletion.hosted_media_purge_attempt",
+        {"batch_size": body.batch_size},
+    )
+    session.commit()
+
+    def audit_deleted(_session: SessionDep, kind: str, object_id: uuid.UUID) -> None:
+        log(
+            "app_account_deletion.hosted_media_object_deleted",
+            {"kind": kind, "object_id": str(object_id)},
+        )
+
+    try:
+        result = purge_account_hosted_media(
+            session,
+            request_id,
+            get_image_storage(),
+            batch_size=body.batch_size,
+            on_deleted=audit_deleted,
+        )
+    except ImageStorageError as exc:
+        session.rollback()
+        log(
+            "app_account_deletion.hosted_media_purge_failed",
+            {"storage_status_code": exc.status_code},
+        )
+        session.commit()
+        raise HTTPException(502, "Hosted media deletion failed; retry is safe") from exc
+    except HTTPException as exc:
+        session.rollback()
+        log(
+            "app_account_deletion.hosted_media_purge_blocked",
+            {"status_code": exc.status_code},
+        )
+        session.commit()
+        raise
+
+    log(
+        "app_account_deletion.hosted_media_purge_result",
+        {
+            "uploads_deleted": result.uploads_deleted,
+            "video_outputs_deleted": result.video_outputs_deleted,
+            "remaining_uploads": result.remaining_uploads,
+            "remaining_video_outputs": result.remaining_video_outputs,
+        },
+    )
+    session.commit()
+    response.headers["Cache-Control"] = "private, no-store"
+    return HostedMediaPurgePublic(request_id=request_id, **result.__dict__)
+
+
+@router.get(
+    "/account-deletion-requests/{request_id}/inventory",
+    response_model=AppAccountDeletionInventoryPublic,
+)
+def read_account_deletion_inventory(
+    request_id: uuid.UUID, session: SessionDep, response: Response
+) -> AppAccountDeletionInventoryPublic:
+    """Count linked records before a separately approved fulfillment operation."""
+    response.headers["Cache-Control"] = "private, no-store"
+    request = session.get(AppAccountDeletionRequest, request_id)
+    if request is None:
+        raise HTTPException(404, "Account deletion request not found")
+    if request.app_user_id is None:
+        raise HTTPException(409, "Account has already been unlinked")
+    app_user_id = request.app_user_id
+
+    def count_rows(model: type[SQLModel], *filters: Any) -> int:
+        return session.exec(
+            select(func.count()).select_from(model).where(*filters)
+        ).one()
+
+    counts = {
+        "devices": count_rows(AppDevice, AppDevice.app_user_id == app_user_id),
+        "identities": count_rows(
+            AppUserIdentity, AppUserIdentity.app_user_id == app_user_id
+        ),
+        "sessions": count_rows(
+            AppUserSession, AppUserSession.app_user_id == app_user_id
+        ),
+        "uploads": count_rows(AppUpload, AppUpload.app_user_id == app_user_id),
+        "video_tasks": count_rows(
+            AppVideoTask, AppVideoTask.app_user_id == app_user_id
+        ),
+        "contents": count_rows(AppContent, AppContent.app_user_id == app_user_id),
+        "generations": count_rows(
+            AppGeneration, AppGeneration.app_user_id == app_user_id
+        ),
+        "coin_accounts": count_rows(
+            AppCoinAccount, AppCoinAccount.app_user_id == app_user_id
+        ),
+        "coin_ledger_entries": count_rows(
+            AppCoinLedger, AppCoinLedger.app_user_id == app_user_id
+        ),
+        "orders": count_rows(AppOrder, AppOrder.app_user_id == app_user_id),
+        "payment_cases": count_rows(
+            AppPaymentCase, AppPaymentCase.app_user_id == app_user_id
+        ),
+        "paypal_replacements": count_rows(
+            AppPayPalReplacement, AppPayPalReplacement.app_user_id == app_user_id
+        ),
+        "reports_as_reporter": count_rows(
+            AppVideoTaskReport,
+            AppVideoTaskReport.reporter_app_user_id == app_user_id,
+        ),
+        "content_images": session.exec(
+            select(func.count())
+            .select_from(AppContentImage)
+            .join(AppContent)
+            .where(AppContent.app_user_id == app_user_id)
+        ).one(),
+        "video_webhook_events": session.exec(
+            select(func.count())
+            .select_from(AppVideoTaskWebhookEvent)
+            .join(AppVideoTask)
+            .where(AppVideoTask.app_user_id == app_user_id)
+        ).one(),
+        "reports_on_owned_tasks": session.exec(
+            select(func.count())
+            .select_from(AppVideoTaskReport)
+            .join(AppVideoTask)
+            .where(AppVideoTask.app_user_id == app_user_id)
+        ).one(),
+        "order_events": session.exec(
+            select(func.count())
+            .select_from(AppOrderEvent)
+            .join(AppOrder)
+            .where(AppOrder.app_user_id == app_user_id)
+        ).one(),
+        # These are subsets of the totals above. They identify work that must
+        # settle before any account/media cleanup can be marked complete.
+        "inflight_video_tasks": count_rows(
+            AppVideoTask,
+            AppVideoTask.app_user_id == app_user_id,
+            col(AppVideoTask.status).in_(INFLIGHT_TASK_STATUSES),
+        ),
+        "open_payment_cases": count_rows(
+            AppPaymentCase,
+            AppPaymentCase.app_user_id == app_user_id,
+            AppPaymentCase.status != "resolved",
+        ),
+        "orders_scheduled_for_reconciliation": count_rows(
+            AppOrder,
+            AppOrder.app_user_id == app_user_id,
+            col(AppOrder.next_reconcile_at).is_not(None),
+        ),
+        "upload_object_keys": count_rows(
+            AppUpload,
+            AppUpload.app_user_id == app_user_id,
+        ),
+        # A deleted upload retains its historical object key in the row, but
+        # storage deletion succeeded before that status was committed.
+        "upload_objects_pending_deletion": count_rows(
+            AppUpload,
+            AppUpload.app_user_id == app_user_id,
+            AppUpload.status != "deleted",
+        ),
+        "video_output_object_keys": count_rows(
+            AppVideoTask,
+            AppVideoTask.app_user_id == app_user_id,
+            col(AppVideoTask.output_object_key).is_not(None),
+        ),
+        "video_outputs_awaiting_review": count_rows(
+            AppVideoTask,
+            AppVideoTask.app_user_id == app_user_id,
+            AppVideoTask.delivery_review_status == "pending",
+            col(AppVideoTask.output_object_key).is_not(None),
+        ),
+        "profile_avatar_urls": count_rows(
+            AppUser,
+            AppUser.id == app_user_id,
+            col(AppUser.avatar_url).is_not(None),
+        ),
+        "generation_reference_image_urls": count_rows(
+            AppGeneration,
+            AppGeneration.app_user_id == app_user_id,
+            col(AppGeneration.reference_image_url).is_not(None),
+        ),
+        "generation_character_image_urls": count_rows(
+            AppGeneration,
+            AppGeneration.app_user_id == app_user_id,
+            col(AppGeneration.character_image_url).is_not(None),
+        ),
+        "generation_output_urls": count_rows(
+            AppGeneration,
+            AppGeneration.app_user_id == app_user_id,
+            col(AppGeneration.output_url).is_not(None),
+        ),
+        "provider_output_urls": count_rows(
+            AppVideoTask,
+            AppVideoTask.app_user_id == app_user_id,
+            col(AppVideoTask.provider_output_url).is_not(None),
+        ),
+        "media_read_grants": count_rows(
+            AppMediaReadGrant,
+            or_(
+                col(AppMediaReadGrant.object_key).in_(
+                    select(AppUpload.object_key).where(
+                        AppUpload.app_user_id == app_user_id
+                    )
+                ),
+                col(AppMediaReadGrant.object_key).in_(
+                    select(AppVideoTask.output_object_key).where(
+                        AppVideoTask.app_user_id == app_user_id,
+                        col(AppVideoTask.output_object_key).is_not(None),
+                    )
+                ),
+            ),
+        ),
+    }
+    return AppAccountDeletionInventoryPublic(
+        request_id=request.id, app_user_id=app_user_id, counts=counts
+    )
 
 
 @router.post(
@@ -345,7 +675,7 @@ def delete_app_user(
             "revocation_error": revocation_error,
         },
     )
-    return Message(message="App user deleted successfully")
+    return Message(message="App user access disabled; account data retained")
 
 
 @router.get("/contents", response_model=AppContentsAdminPublic)

@@ -68,7 +68,7 @@ async function mockPublicApi(page: Page) {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(catalog) })
   })
   await page.route("https://api.example.com/api/v1/app/paypal/config", async (route) => {
-    await route.fulfill({ json: { region_allowed: true, registration_enabled: false, recharge_enabled: false, products: [], global_real_limit: 30, global_real_remaining: 30, support_email: "li522903183@gmail.com" } })
+    await route.fulfill({ json: { region_allowed: true, registration_enabled: false, recharge_enabled: false, uploads_enabled: true, generation_enabled: true, products: [], global_real_limit: 30, global_real_remaining: 30, support_email: "li522903183@gmail.com" } })
   })
   await page.route(/https:\/\/(?!api\.example\.com).*/, async (route) => route.abort())
 }
@@ -100,6 +100,7 @@ async function mockSignedInApi(page: Page) {
 
 const paymentConfig = {
   region_allowed: true, registration_enabled: true, recharge_enabled: true,
+  uploads_enabled: true, generation_enabled: true,
   client_id: "qa-sandbox-public", environment: "sandbox", global_real_limit: 30,
   global_real_remaining: 30, resets_at: "2026-10-09T00:00:00Z",
   support_email: "li522903183@gmail.com",
@@ -113,6 +114,7 @@ const paymentConfig = {
 const generationAcceptanceConfig = () => ({
   ...paymentConfig, country: "CN", region_allowed: false,
   registration_enabled: false, recharge_enabled: false,
+  uploads_enabled: false, generation_enabled: false,
   generation_acceptance_mode: true, generation_acceptance_sign_in_enabled: true,
   generation_acceptance_read_allowed: true, generation_acceptance_allowed: true,
   generation_acceptance_task_id: null,
@@ -127,6 +129,196 @@ async function mockGenerationAcceptance(page: Page, overrides = {}) {
   await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: { ...generationAcceptanceConfig(), ...overrides } }))
   await page.route("https://api.example.com/api/v1/app/wallet", route => route.fulfill({ json: { balance: 100, daily_remaining: 5, concurrent_remaining: 1, ledger: [] } }))
 }
+
+test("closed creative studio previews all themes without uploads or purchases", async ({ page }) => {
+  await mockPublicApi(page)
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: false, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: false, generation_enabled: false, products: [],
+  } }))
+  const mutations: string[] = []
+  page.on("request", request => { if (!["GET", "HEAD"].includes(request.method())) mutations.push(request.url()) })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/#home")
+  await expect(page.locator("[data-creative-preview-closed]")).toBeVisible()
+  await expect(page.locator(".effect-card, .catalog-error")).toHaveCount(0)
+  await expect(page.getByText("亲吻", { exact: true })).toHaveCount(0)
+  await page.goto("/#generate?video=kiss-1")
+  await expect(page.locator("[data-service-closed]")).toBeVisible()
+  await expect(page.getByText("心动靠近", { exact: true })).toHaveCount(0)
+  await page.locator('[data-service-closed] .primary-button[data-route="home"]').click()
+  for (const [theme, label] of [["character", "原创角色"], ["pet", "宠物趣事"], ["object", "物品脑洞"]]) {
+    await page.locator(`[data-concept="${theme}"]`).click()
+    await expect(page.getByRole("heading", { name: label })).toBeFocused()
+    await expect(page.getByText("界面动效示意 · 非 AI 生成结果")).toBeVisible()
+    await expect(page.locator("input[type=file], [data-generate], paypal-button")).toHaveCount(0)
+    await page.locator("[data-concept-action]").last().click()
+    await expect(page.locator(".concept-stage.motion-hop")).toBeVisible()
+    await expect(page.locator("[data-concept-action].selected")).toBeFocused()
+    await page.locator(".concept-back").click()
+  }
+  expect(mutations).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test("approved creative catalog links a theme preview to its real effect only while creation is open", async ({ page }) => {
+  await mockPublicApi(page)
+  const characterEffect = {
+    ...catalog.categories[1].effects[0], id: "character-1", category_id: "category-character",
+    category_slug: "character", slug: "character-wave", title_zh: "纸片角色挥手",
+    title_en: "CHARACTER WAVE", input_image_count: 1,
+    preview_video_url: "/api/v1/app/media-assets/character-preview",
+  }
+  const creativeCatalog = { categories: [catalog.categories[1], {
+    ...catalog.categories[1], id: "category-character", slug: "character",
+    name_zh: "原创角色", name_en: "CHARACTER", effects: [characterEffect],
+  }] }
+  await page.route("https://api.example.com/api/v1/app/effect-catalog", route => route.fulfill({ json: creativeCatalog }))
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: true, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: false, generation_enabled: false, products: [],
+  } }))
+  await page.goto("/#concept?theme=character")
+  await expect(page.getByRole("heading", { name: "原创角色" })).toBeVisible()
+  await expect(page.locator(".concept-page [data-effect]")).toHaveCount(0)
+  await page.goto("/#terms")
+  await expect(page.locator(".profile-card .screen-copy").first()).toContainText("still in design and are not available for generation")
+  await page.goto("/#concept?theme=character")
+
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: true, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: true, generation_enabled: true, products: [],
+  } }))
+  await page.route("https://api.example.com/api/v1/app/effect-catalog", route => route.fulfill({ json: {
+    categories: [{ ...creativeCatalog.categories[1], effects: [{ ...characterEffect, preview_video_url: null }] }],
+  } }))
+  await page.reload()
+  await expect(page.locator(".concept-page [data-effect]")).toHaveCount(0)
+
+  await page.route("https://api.example.com/api/v1/app/effect-catalog", route => route.fulfill({ json: creativeCatalog }))
+  await page.reload()
+  await page.goto("/#home")
+  await expect(page.getByText("已开放的效果可查看视频预览并按审核规则创作；", { exact: false })).toBeVisible()
+  await expect(page.locator(".segment")).toHaveCount(1)
+  await expect(page.locator(".effect-card[data-effect='dance-1']")).toHaveCount(0)
+  await page.locator("[data-concept='character']").click()
+  await expect(page.getByRole("heading", { name: "已开放效果" })).toBeVisible()
+  await expect(page.locator(".concept-page [data-effect='character-wave']")).toBeVisible()
+  await expect(page.getByText("界面动效示意 · 非 AI 生成结果")).toBeVisible()
+  await page.locator(".concept-page [data-effect='character-wave']").click()
+  await expect(page.getByRole("heading", { name: "纸片角色挥手" })).toBeVisible()
+  await expect(page.locator(".generator-panel h2")).toHaveText("上传原创角色插画")
+  await expect(page.locator(".upload-rights")).toContainText("素材不含真人肖像、未授权角色或品牌形象")
+  await expect(page.locator(".generator-panel")).not.toContainText("正面清晰")
+  await page.goto("/#terms")
+  await expect(page.locator(".profile-card .screen-copy").first()).toContainText("available only for effects shown in the catalog")
+  await expect(page.locator(".profile-card .screen-copy").first()).not.toContainText("still in design")
+})
+
+test("pet and object effects ask for their own authorized material", async ({ page }) => {
+  await mockPublicApi(page)
+  const categories = ([
+    ["pet", "宠物趣事"],
+    ["object", "物品脑洞"],
+  ] as const).map(([slug, name]) => ({
+    ...catalog.categories[1], id: `category-${slug}`, slug, name_zh: name,
+    effects: [{
+      ...catalog.categories[1].effects[0], id: `effect-${slug}`,
+      category_id: `category-${slug}`, category_slug: slug, slug: `${slug}-motion`,
+      title_zh: `${name}测试`, input_image_count: 1,
+      preview_video_url: `/api/v1/app/media-assets/${slug}-preview`,
+    }],
+  }))
+  await page.route("https://api.example.com/api/v1/app/effect-catalog", route => route.fulfill({ json: { categories } }))
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: true, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: true, generation_enabled: true, products: [],
+  } }))
+  for (const [slug, material] of [["pet", "宠物照片"], ["object", "物品照片"]] as const) {
+    await page.goto(`/#generate?video=${slug}-motion`)
+    await expect(page.locator(".generator-panel h2")).toHaveText(`上传${material}`)
+    await expect(page.locator(".generator-panel")).toContainText("不含真人肖像")
+    await expect(page.locator(".upload-rights")).not.toContainText("如含人物")
+  }
+})
+
+test("refund help follows the live recharge gate instead of advertising old prices", async ({ page }) => {
+  await mockPublicApi(page)
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: false, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: false, generation_enabled: false, products: [],
+  } }))
+  await page.goto("/#refunds")
+  await expect(page.getByText("New recharge is closed and no packages are available for purchase.", { exact: false })).toBeVisible()
+  await expect(page.getByText("$5.99", { exact: false })).toHaveCount(0)
+
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: paymentConfig }))
+  await page.reload()
+  await expect(page.getByText("Prices and credit amounts shown in the wallet and by the server apply.", { exact: false })).toBeVisible()
+  await expect(page.getByText("$5.99", { exact: false })).toHaveCount(0)
+})
+
+test("signed-in account opens the full privacy notice", async ({ page }) => {
+  await mockSignedInApi(page)
+  await page.goto("/#account")
+  await page.getByRole("button", { name: /隐私与数据/ }).click()
+  await expect(page).toHaveURL(/#privacy$/)
+  await expect(page.getByRole("heading", { name: "Privacy & data" })).toBeVisible()
+  await expect(page.getByText("Clerk handles identity verification.", { exact: false })).toBeVisible()
+  await expect(page.getByRole("link", { name: "li522903183@gmail.com" })).toBeVisible()
+})
+
+test("account deletion needs confirmation and shows a pending receipt", async ({ page }) => {
+  await mockSignedInApi(page)
+  let submitted = false
+  let posts = 0
+  const receipt = {
+    id: "deletion-1", status: "requested", retention_notice: "Payment records required by law may be retained.",
+    requested_at: "2026-12-12T00:00:00Z", due_at: "2026-12-26T00:00:00Z", completed_at: null,
+  }
+  await page.route("https://api.example.com/api/v1/app/users/me/deletion-policy", route => route.fulfill({ json: {
+    processing_days: 14, retention_notice: receipt.retention_notice,
+  } }))
+  await page.route("https://api.example.com/api/v1/app/users/me/deletion-request", route => {
+    if (route.request().method() === "POST") {
+      posts += 1
+      expect(route.request().postDataJSON()).toEqual({ confirm: true })
+      submitted = true
+      return route.fulfill({ json: receipt })
+    }
+    return route.fulfill(submitted ? { json: receipt } : { status: 404, json: { detail: "Not found" } })
+  })
+  await page.goto("/#account")
+  await page.getByRole("button", { name: /删除账户与个人数据/ }).click()
+  await expect(page.getByText("预计在 14 天内完成删除，完成后会向你确认。申请回执不代表已经删除。")).toBeVisible()
+  expect(posts).toBe(0)
+  page.once("dialog", dialog => dialog.accept())
+  await page.getByRole("button", { name: "确认申请删除账户" }).click()
+  await expect(page.getByRole("heading", { name: "删除申请已提交，尚未完成删除" })).toBeVisible()
+  expect(posts).toBe(1)
+  await page.getByRole("button", { name: "刷新申请状态" }).click()
+  await expect(page.getByRole("heading", { name: "删除申请已提交，尚未完成删除" })).toBeVisible()
+  expect(posts).toBe(1)
+})
+
+test("closed wallet hides stale prices and payment consent while retaining records", async ({ page }) => {
+  await mockSignedInApi(page)
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    ...paymentConfig, recharge_enabled: false,
+  } }))
+  const payments: string[] = []
+  page.on("request", request => {
+    if (request.url().includes("/paypal/orders") || request.url().includes("/web-sdk/v6")) payments.push(request.url())
+  })
+  await page.goto("/#wallet")
+  await expect(page.locator(".wallet-card > strong")).toHaveText("500 ✦")
+  await expect(page.locator(".recharge-product, #paypalCheckout")).toHaveCount(0)
+  await expect(page.getByText("By paying, you accept", { exact: false })).toHaveCount(0)
+  await expect(page.getByText("Review the terms, privacy notice", { exact: false })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Recharge orders" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Recharge & refunds" })).toBeVisible()
+  expect(payments).toEqual([])
+})
 
 test("generation acceptance only shows dance 5 seconds, without payment or automatic submission", async ({ page }) => {
   await mockGenerationAcceptance(page)
@@ -200,6 +392,7 @@ test("lost generation response recovers existing task instead of enabling anothe
     return route.abort("failed")
   })
   await page.goto("/?generation_acceptance=1#generate?video=dance-1")
+  await page.locator("[data-rights-confirmed]").check()
   await page.locator("input[type=file]").setInputFiles({ name: "isolated.png", mimeType: "image/png", buffer: Buffer.from("isolated image") })
   await expect(page.locator("[data-generate]")).toBeEnabled()
   await page.locator("[data-generate]").click()
@@ -330,6 +523,7 @@ function cnSetupConfig(overrides = {}) {
   return {
     ...paymentConfig, country: "CN", region_allowed: false,
     registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: false, generation_enabled: false,
     controlled_registration_enabled: true, controlled_account_setup_mode: true,
     controlled_account_setup_enabled: true,
     controlled_account_setup_expires_at: new Date(Date.now() + 60_000).toISOString(),
@@ -432,6 +626,7 @@ function paymentOnlyConfig(overrides = {}) {
   return {
     ...paymentConfig, environment: "live", country: "CN", region_allowed: false,
     registration_enabled: false, controlled_registration_enabled: false,
+    uploads_enabled: false, generation_enabled: false,
     payment_only_acceptance_mode: true, payment_only_sign_in_enabled: true,
     payment_only_acceptance_allowed: true, payment_only_order_created: false,
     payment_only_expires_at: "2099-01-01T01:00:00Z", ...overrides,
@@ -498,7 +693,7 @@ for (const scenario of ["not-selected", "expired", "slot-used"]) {
     page.on("request", req => { if (/paypal\/orders|web-sdk/.test(req.url())) calls.push(req.url()) })
     await page.goto("/?payment_only_acceptance=1#wallet")
     await expect(page.locator(".wallet-card strong")).toBeVisible()
-    await expect(page.locator(".recharge-product")).toBeDisabled()
+    await expect(page.locator(".recharge-product")).toHaveCount(0)
     await expect(page.locator("paypal-button")).toHaveCount(0)
     if (scenario === "slot-used") await expect(page.getByText(/single order already exists/)).toBeVisible()
     expect(calls).toEqual([])
@@ -588,7 +783,7 @@ for (const outcome of ["cancel", "error"]) {
     })
     await page.goto("/?payment_only_acceptance=1#wallet")
     await expect(page.getByRole("heading", {name: "Continue original payment", exact: true})).toBeVisible()
-    await expect(page.locator(".recharge-product")).toBeDisabled()
+    await expect(page.locator(".recharge-product")).toHaveCount(0)
     await expect(page.locator("paypal-button")).toBeVisible()
     expect(preflights).toBe(0)
     for (let i = 0; i < 3; i++) await page.getByRole("button", {name: "Refresh balance & orders", exact: true}).click()
@@ -793,7 +988,7 @@ test("expired original order offers GET-only diagnosis without mounting SDK or r
   await page.getByRole("button", {name: "Refresh balance & orders", exact: true}).click()
   await expect(page.locator("[data-payment-inspection]")).toContainText("PayPal cannot find the original order (404)")
   await expect(page.locator("paypal-button")).toHaveCount(0)
-  await expect(page.locator(".recharge-product")).toBeDisabled()
+  await expect(page.locator(".recharge-product")).toHaveCount(0)
   await expect(page.locator(".wallet-card strong")).toHaveText("0 ✦")
   expect(queries).toBe(1)
   expect(writes).toEqual([])
@@ -984,7 +1179,7 @@ test("a payment hold releases checkout resources and disables new payments", asy
   await page.getByRole("button", { name: "Refresh balance & orders", exact: true }).click()
   await expect(page.locator("[data-sdk-session]")).toHaveCount(0)
   await expect(page.locator("paypal-button")).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "100 ✦ $5.99 USD", exact: true })).toBeDisabled()
+  await expect(page.locator(".recharge-product")).toHaveCount(0)
   await expect(page.locator("body")).toHaveAttribute("data-sdk-destroyed", "1")
 })
 
@@ -1117,7 +1312,7 @@ for (const locale of ["en-US", "zh-CN"]) {
         if (held) {
           await expect(reviewNotice).toBeVisible()
           await expect(page.locator("paypal-button")).toHaveCount(0)
-          for (const product of await page.locator(".recharge-product").all()) await expect(product).toBeDisabled()
+          await expect(page.locator(".recharge-product")).toHaveCount(0)
         } else {
           await expect(reviewNotice).toHaveCount(0)
           await expect(page.locator("paypal-button")).toBeVisible()
@@ -1138,7 +1333,8 @@ test("region denied does not mount Clerk signup while public browsing works", as
   await expect(page.getByText("Service unavailable in this region", { exact: true })).toBeVisible()
   await expect(page.locator("#clerkSignIn")).toHaveCount(0)
   await page.getByRole("button", { name: "Browse effects" }).click()
-  await expect(page.locator(".effect-card")).toHaveCount(4)
+  await expect(page.locator("[data-creative-preview-closed]")).toBeVisible()
+  await expect(page.locator(".effect-card")).toHaveCount(0)
 })
 
 test("Clerk's slash-suffixed signup link respects the closed registration gate", async ({ page }) => {
@@ -1280,6 +1476,7 @@ test("photo uploads prevent another file picker from being replaced mid-selectio
   })
   await page.goto("/#generate?category=kiss&video=kiss-1")
   await expect(page.locator(".energy-pill")).toContainText("500")
+  await page.locator("[data-rights-confirmed]").check()
   await page.locator("[data-upload-index='0']").setInputFiles({ name: "qa.png", mimeType: "image/png", buffer: Buffer.from("qa-image") })
   try {
     await expect(page.locator("[data-upload-index='1']")).toBeDisabled()
@@ -1291,6 +1488,95 @@ test("photo uploads prevent another file picker from being replaced mid-selectio
   await expect(page.locator("[data-upload-index='1']")).toBeEnabled()
   await expect(page.locator("[data-remove-upload='0']")).toBeEnabled()
   await expect(page.locator("[data-generate]")).toContainText("还需上传 1 张照片")
+})
+
+test("pending source review blocks generation until the owner refreshes approval", async ({ page }) => {
+  await mockSignedInApi(page)
+  const expires_at = new Date(Date.now() + 3600000).toISOString()
+  let review_status = "pending"
+  await page.route("https://api.example.com/api/v1/app/uploads/images", async (route) => {
+    expect(route.request().postData()).toContain('name="rights_confirmed"')
+    expect(route.request().postData()).toContain('name="effect_id"')
+    await route.fulfill({ json: { id: "qa-reviewed-upload", expires_at, review_status } })
+  })
+  await page.route("https://api.example.com/api/v1/app/uploads/qa-reviewed-upload", async (route) => {
+    await route.fulfill({ json: { id: "qa-reviewed-upload", effect_id: "dance-1", expires_at, review_status } })
+  })
+  let submissions = 0
+  await page.route("https://api.example.com/api/v1/app/video-tasks", async (route) => {
+    submissions++
+    await route.abort()
+  })
+  await page.goto("/#generate?category=dance&video=dance-1")
+  await expect(page.locator(".energy-pill")).toContainText("500")
+  await page.locator("[data-rights-confirmed]").check()
+  await page.locator("[data-upload-index='0']").setInputFiles({ name: "qa.png", mimeType: "image/png", buffer: Buffer.from("qa-image") })
+  await expect(page.locator("[data-generate]")).toContainText("等待素材审核")
+  await expect(page.locator("[data-generate]")).toBeDisabled()
+  expect(submissions).toBe(0)
+  review_status = "approved"
+  await page.getByRole("button", { name: "刷新素材审核状态" }).click()
+  await expect(page.locator("[data-generate]")).toBeEnabled()
+  expect(submissions).toBe(0)
+})
+
+test("rejected source image offers a review contact without allowing generation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockSignedInApi(page)
+  const expires_at = new Date(Date.now() + 3600000).toISOString()
+  let review_status = "pending"
+  await page.route("https://api.example.com/api/v1/app/uploads/images", route =>
+    route.fulfill({ json: { id: "qa-rejected-upload", effect_id: "dance-1", expires_at, review_status } }),
+  )
+  await page.route("https://api.example.com/api/v1/app/uploads/qa-rejected-upload", route =>
+    route.fulfill({ json: { id: "qa-rejected-upload", effect_id: "dance-1", expires_at, review_status } }),
+  )
+  let submissions = 0
+  await page.route("https://api.example.com/api/v1/app/video-tasks", route => {
+    submissions++
+    return route.abort()
+  })
+  await page.goto("/#generate?category=dance&video=dance-1")
+  await expect(page.locator(".energy-pill")).toContainText("500")
+  await page.locator("[data-rights-confirmed]").check()
+  await page.locator("[data-upload-index='0']").setInputFiles({ name: "qa.png", mimeType: "image/png", buffer: Buffer.from("qa-image") })
+  await expect(page.locator(".upload-review-badge")).toBeVisible()
+  review_status = "rejected"
+  await page.getByRole("button", { name: "刷新素材审核状态" }).click()
+  await expect(page.getByText(/qa-rejected-upload 未通过审核/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "申请人工复核" })).toHaveAttribute("href", /mailto:.*qa-rejected-upload/)
+  await expect(page.locator("[data-generate]")).toBeDisabled()
+  await expectNoHorizontalOverflow(page)
+  expect(submissions).toBe(0)
+  expect(await page.evaluate(() => sessionStorage.getItem("vireal-review-issues:qa-app-user:dance-1"))).toContain("qa-rejected-upload")
+  await page.reload()
+  await expect(page.getByRole("link", { name: "申请人工复核" })).toHaveAttribute("href", /mailto:.*qa-rejected-upload/)
+})
+
+test("pending source review restores the owner's private preview after reload", async ({ page }) => {
+  await mockSignedInApi(page)
+  const expires_at = new Date(Date.now() + 3600000).toISOString()
+  await page.route("https://api.example.com/api/v1/app/uploads/images", route =>
+    route.fulfill({ json: { id: "qa-restored-upload", expires_at, review_status: "pending" } }),
+  )
+  await page.route("https://api.example.com/api/v1/app/uploads/qa-restored-upload", route =>
+    route.fulfill({ json: { id: "qa-restored-upload", effect_id: "dance-1", expires_at, review_status: "pending" } }),
+  )
+  await page.route("https://api.example.com/api/v1/app/uploads/qa-restored-upload/content", route =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==", "base64"),
+    }),
+  )
+  await page.goto("/#generate?category=dance&video=dance-1")
+  await expect(page.locator(".energy-pill")).toContainText("500")
+  await page.locator("[data-rights-confirmed]").check()
+  await page.locator("[data-upload-index='0']").setInputFiles({ name: "qa.png", mimeType: "image/png", buffer: Buffer.from("qa-image") })
+  await expect(page.locator(".upload-review-badge")).toBeVisible()
+  await page.reload()
+  await expect(page.locator(".upload-review-badge")).toBeVisible()
+  await expect(page.locator(".upload-tile img")).toBeVisible()
+  await expect(page.locator("[data-generate]")).toBeDisabled()
 })
 
 test("generation retries reuse the same idempotency key after a lost response", async ({ page }) => {
@@ -1310,6 +1596,7 @@ test("generation retries reuse the same idempotency key after a lost response", 
   })
   await page.goto("/#generate?category=dance&video=dance-1")
   await expect(page.locator(".energy-pill")).toContainText("500")
+  await page.locator("[data-rights-confirmed]").check()
   await page.locator("input[type=file]").setInputFiles({ name: "qa.png", mimeType: "image/png", buffer: Buffer.from("qa-image") })
   await expect(page.locator("[data-generate]")).toBeEnabled()
   await page.locator("[data-generate]").click()
@@ -1426,11 +1713,58 @@ test("owned result download sends authentication and saves MP4 without a public 
   })
   await page.goto("/#generation?id=qa-delivery-task")
   await expect(page.getByText(/作品保留至/)).toBeVisible()
+  await expect(page.locator(".ai-video-badge")).toHaveText("AI生成")
   const saved = page.waitForEvent("download")
   await page.getByRole("button", { name: "下载 MP4" }).click()
   expect((await saved).suggestedFilename()).toBe("vireal-qa-delivery-task.mp4")
   expect(downloads).toBe(1)
   await expectNoHorizontalOverflow(page)
+})
+
+test("reporting an owned result removes playback and download while review is open", async ({ page }) => {
+  const available = existingDeliveryTask({ status: "succeeded", playback_url: "https://api.example.com/mock-video.mp4", content_review_status: "available" })
+  const held = { ...available, playback_url: null, content_review_status: "pending" }
+  await mockExistingDelivery(page, available)
+  let submitted = false
+  let calls = 0
+  await page.route("https://api.example.com/api/v1/app/video-tasks/qa-delivery-task", route => route.fulfill({ json: submitted ? held : available }))
+  await page.route("https://api.example.com/api/v1/app/video-tasks/qa-delivery-task/report", async route => {
+    expect(route.request().headers().authorization).toBe("Bearer qa-session-token")
+    expect(route.request().postDataJSON()).toEqual({ reason: "identity", details: "未经本人授权" })
+    submitted = true
+    calls++
+    await route.fulfill({ json: { id: "qa-report", video_task_id: available.id, reason: "identity", status: "open" } })
+  })
+  await page.goto("/#generation?id=qa-delivery-task")
+  await expect(page.getByRole("button", { name: "下载 MP4" })).toBeVisible()
+  await page.locator(".video-report summary").click()
+  await page.locator("[data-report-task] select").selectOption("identity")
+  await page.locator("[data-report-task] textarea").fill("未经本人授权")
+  await page.getByRole("button", { name: "提交举报" }).click()
+  await expect(page.getByRole("heading", { name: "作品审核中" })).toBeVisible()
+  await expect(page.locator("[data-task-video]")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "下载 MP4" })).toHaveCount(0)
+  expect(calls).toBe(1)
+})
+
+test("new output waits for review without showing playback, download or deletion", async ({ page }) => {
+  const pendingReview = existingDeliveryTask({ status: "succeeded", playback_url: null, content_review_status: "pending" })
+  await mockExistingDelivery(page, pendingReview)
+  await page.goto("/#generation?id=qa-delivery-task")
+  await expect(page.getByRole("heading", { name: "作品审核中" })).toBeVisible()
+  await expect(page.locator("[data-task-video], [data-download-task], [data-report-task]")).toHaveCount(0)
+  await page.getByRole("button", { name: "查看作品" }).click()
+  await expect(page.getByRole("button", { name: "作品审核中" })).toBeVisible()
+  await expect(page.locator("[data-delete-task]")).toHaveCount(0)
+})
+
+test("rejected output offers a task-specific review contact without playback", async ({ page }) => {
+  const rejected = existingDeliveryTask({ status: "failed", playback_url: null, content_review_status: "rejected", coin_refunded_at: new Date().toISOString() })
+  await mockExistingDelivery(page, rejected)
+  await page.goto("/#generation?id=qa-delivery-task")
+  await expect(page.getByText(/作品未通过内容审核/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "申请人工复核" })).toHaveAttribute("href", /mailto:.*qa-delivery-task/)
+  await expect(page.locator("[data-task-video], [data-download-task]")).toHaveCount(0)
 })
 
 test("playback error refreshes its signed address once and cannot loop on a bad video", async ({ page }) => {
@@ -1614,7 +1948,7 @@ test(`${entry}: signed-out Clerk notifications preserve the in-progress login fo
   })
   if (entry === "account navigation") {
     await page.goto("/#home")
-    await expect(page.locator(".effect-card")).toHaveCount(4)
+    await expect(page.locator('[data-concept="character"]')).toBeVisible()
     await page.getByRole("button", { name: "账户", exact: true }).click()
   } else {
     await page.goto("/#generation?id=qa-deep-link")
@@ -1638,6 +1972,7 @@ test(`${entry}: signed-out Clerk notifications preserve the in-progress login fo
 }
 
 test("public browsing starts while the Clerk bundle is still downloading", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "language", { value: "en-US" }))
   await mockPublicApi(page)
   let releaseAuth!: () => void
   const authDownload = new Promise<void>(resolve => { releaseAuth = resolve })
@@ -1665,7 +2000,7 @@ test("public browsing starts while the Clerk bundle is still downloading", async
     expect(authDelivered).toBe(false)
     expect(authRequests).toBe(0)
     await page.getByRole("button", { name: "账户", exact: true }).click()
-    await expect(page.locator("#clerkStatus")).toContainText("正在载入")
+    await expect(page.locator("#clerkStatus")).toHaveText("Loading secure sign-in…")
     releaseAuth()
     await expect(page.getByRole("textbox", { name: "Slow-bundle QA email" })).toBeVisible()
     expect(authRequests).toBe(0)
@@ -1691,6 +2026,7 @@ test("an unavailable Clerk bundle keeps public browsing usable without a busines
 })
 
 test("login mounts when Clerk becomes ready after the H5 shell", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "language", { value: "en-US" }))
   await mockPublicApi(page)
   await page.route("**/assets/vireal-auth.js", async (route) => {
     await route.fulfill({
@@ -1706,10 +2042,10 @@ test("login mounts when Clerk becomes ready after the H5 shell", async ({ page }
     })
   })
   await page.goto("/#login")
-  await expect(page.locator("#clerkStatus")).toContainText("正在载入")
+  await expect(page.locator("#clerkStatus")).toHaveText("Loading secure sign-in…")
   await page.evaluate(() => window.dispatchEvent(new Event("qa-clerk-load")))
   await expect(page.getByRole("textbox", { name: "Late QA email" })).toBeVisible()
-  await expect(page.locator("#clerkStatus")).toContainText("Secure email verification")
+  await expect(page.locator("#clerkStatus")).toHaveText("Secure email verification")
 })
 
 for (const returnToAccount of [false, true]) {
@@ -1750,7 +2086,7 @@ for (const returnToAccount of [false, true]) {
     if (returnToAccount) {
       await expect(page.getByRole("heading", { name: "登录后继续创作" })).toBeVisible()
     } else {
-      await expect(page.locator(".effect-card")).toHaveCount(4)
+      await expect(page.locator('[data-concept="character"]')).toBeVisible()
     }
     await page.evaluate(() => (window as unknown as { activateQaSession: () => void }).activateQaSession())
     await expect(page.getByRole("button", { name: "查看金币余额", exact: true })).toContainText("500")

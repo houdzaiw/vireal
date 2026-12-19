@@ -10,7 +10,16 @@ from fastapi import HTTPException, Request
 from sqlmodel import Session, col, select
 
 from app.core.config import settings
-from app.models import AppOrder, AppUser, AppUserIdentity, AppUserSession
+from app.models import (
+    AppEffect,
+    AppEffectCategory,
+    AppEffectVariant,
+    AppManagedMediaAsset,
+    AppOrder,
+    AppUser,
+    AppUserIdentity,
+    AppUserSession,
+)
 from app.services.app_identity import hash_clerk_session_id
 from app.services.clerk_auth import (
     ClerkAPIError,
@@ -19,11 +28,13 @@ from app.services.clerk_auth import (
     ClerkUserProfile,
     get_clerk_auth_service,
 )
+from app.services.effect_validation import validate_effect_variant
 
 # Reviewed beneficiary only. Deployment must separately bind its exact existing
 # Clerk subject and business user ID; this does not move any historical order.
 PAYMENT_ONLY_EMAIL = "li522903183@163.com"
 PAYMENT_ONLY_COUNTRIES = frozenset({"CN", "HK"})
+CREATIVE_CATEGORY_SLUGS = frozenset({"character", "pet", "object"})
 
 
 def payment_only_acceptance_enabled() -> bool:
@@ -143,9 +154,74 @@ def payment_only_order_created(session: Session, user: AppUser) -> bool:
 
 
 def launch_effect_allowed(slug: str) -> bool:
-    return (
-        settings.ENVIRONMENT != "production" or slug in settings.APP_LAUNCH_EFFECT_SLUGS
+    # Retired real-person intimacy effects must stay unavailable even if an
+    # older deployment still has them in APP_LAUNCH_EFFECT_SLUGS.
+    if slug.startswith(("kiss-", "romance-")):
+        return False
+    # Staging is a public preview origin too. Only local development can browse
+    # the full legacy fixture catalog while new themes are being qualified.
+    return settings.ENVIRONMENT == "local" or slug in settings.APP_LAUNCH_EFFECT_SLUGS
+
+
+def creative_effect_media_available(
+    session: Session, effect: AppEffect, category: AppEffectCategory
+) -> bool:
+    """Require live cover and preview assets for a new creative theme."""
+    if category.slug not in CREATIVE_CATEGORY_SLUGS:
+        return True
+    if effect.poster_asset_id is None or effect.preview_asset_id is None:
+        return False
+    for asset_id, kind in (
+        (effect.poster_asset_id, "poster"),
+        (effect.preview_asset_id, "preview_video"),
+    ):
+        asset = session.get(AppManagedMediaAsset, asset_id)
+        if (
+            asset is None
+            or asset.kind != kind
+            or asset.status != "active"
+            or asset.deleted_at is not None
+        ):
+            return False
+    return True
+
+
+def creative_launch_variant_available(
+    category: AppEffectCategory,
+    *,
+    input_image_count: int,
+    duration_seconds: int,
+    coin_cost: int,
+) -> bool:
+    """Keep the first public creative offer within its reviewed one-image scope."""
+    return category.slug not in CREATIVE_CATEGORY_SLUGS or (
+        input_image_count == 1 and duration_seconds == 5 and coin_cost > 0
     )
+
+
+def public_effect_variant_available(
+    effect: AppEffect, category: AppEffectCategory, variant: AppEffectVariant
+) -> bool:
+    """Hide records that the generation endpoint would reject after publication."""
+    if not creative_launch_variant_available(
+        category,
+        input_image_count=effect.input_image_count,
+        duration_seconds=variant.duration_seconds,
+        coin_cost=variant.coin_cost,
+    ):
+        return False
+    try:
+        validate_effect_variant(
+            provider=variant.provider,
+            model=variant.model,
+            input_image_count=effect.input_image_count,
+            duration_seconds=variant.duration_seconds,
+            prompt=variant.prompt,
+            negative_prompt=variant.negative_prompt,
+        )
+    except ValueError:
+        return False
+    return True
 
 
 def acceptance_subject_allowed(*, subject: str, issuer: str) -> bool:
@@ -248,7 +324,16 @@ def acceptance_request_allowed(request: Request) -> bool:
     return acceptance_subject_allowed(subject=claims.subject, issuer=claims.issuer)
 
 
-def require_new_commerce_user(request: Request) -> None:
+def require_new_commerce_user(
+    request: Request,
+    *,
+    session: Session | None = None,
+    user: AppUser | None = None,
+    verify_profile: bool = False,
+) -> None:
+    from app.services.pilot_access import require_pilot_commerce
+
+    require_pilot_commerce(request, session, user, verify_profile=verify_profile)
     # The raw mode stays a commerce kill switch even after its window expires.
     if settings.APP_GENERATION_ACCEPTANCE_ENABLED:
         raise HTTPException(
@@ -377,6 +462,10 @@ def lock_commercial_user(session: Session, user: AppUser) -> AppUser:
     ).one()
     if locked.status != "active" or locked.deleted_at is not None:
         raise HTTPException(403, "Inactive app user")
+    from app.services.account_deletion import get_deletion_request
+
+    if get_deletion_request(session, locked.id) is not None:
+        raise HTTPException(409, "Account deletion is pending")
     if locked.payment_hold:
         raise HTTPException(
             409,

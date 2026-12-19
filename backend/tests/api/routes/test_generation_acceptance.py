@@ -71,6 +71,7 @@ def acceptance(db, internal, monkeypatch):  # noqa: F811
         "APP_GENERATION_ACCEPTANCE_SUBJECT": clerk.claims.subject,
         "APP_GENERATION_ACCEPTANCE_USER_ID": user_id,
         "APP_GENERATION_ACCEPTANCE_EXPIRES_AT": datetime.now(UTC) + timedelta(hours=1),
+        "APP_LAUNCH_EFFECT_SLUGS": ["dance-1"],
         "APP_VIDEO_SUBMISSIONS_ENABLED": False,
         "APP_PAYMENT_ONLY_ACCEPTANCE_ENABLED": False,
         "APP_PAYMENT_ONLY_REPLACEMENT_ENABLED": False,
@@ -135,7 +136,7 @@ def acceptance(db, internal, monkeypatch):  # noqa: F811
         reason="isolated fixture only",
     )
     db.commit()
-    yield clerk, user_id, effect.id, variant.id, provider
+    yield clerk, user_id, effect.id, variant.id, provider, db
     db.rollback()
     db.execute(delete(AppVideoTaskWebhookEvent))
     db.execute(delete(AppVideoTask))
@@ -148,17 +149,28 @@ def acceptance(db, internal, monkeypatch):  # noqa: F811
         db.commit()
 
 
-def upload(client, *, headers=None):
+def upload(client, *, headers=None, effect_id=None):
+    data = {"rights_confirmed": "true"}
+    if effect_id is not None:
+        data["effect_id"] = str(effect_id)
     return client.post(
         UPLOAD,
         headers=headers or proof(UPLOAD),
+        data=data,
         files={"file": ("qa.png", PNG_BYTES, "image/png")},
     )
 
 
 def task_body(client, acceptance):
-    uploaded = upload(client)
+    uploaded = upload(client, effect_id=acceptance[2])
     assert uploaded.status_code == 200, uploaded.text
+    # These tests exercise generation acceptance after the separate source review.
+    review_session = acceptance[5]
+    source = review_session.get(AppUpload, uuid.UUID(uploaded.json()["id"]))
+    assert source is not None
+    source.review_status = "approved"
+    review_session.add(source)
+    review_session.commit()
     return {
         "effect_id": str(acceptance[2]),
         "variant_id": str(acceptance[3]),
@@ -594,6 +606,7 @@ def generation_settings(**overrides):
         "CLERK_SECRET_KEY": "isolated-clerk-key",
         "CLERK_AUTHORIZED_PARTIES": ["https://app.example.test"],
         "APP_GENERATION_ACCEPTANCE_ENABLED": True,
+        "APP_LAUNCH_EFFECT_SLUGS": ["dance-1"],
         "APP_GENERATION_ACCEPTANCE_SUBJECT": "user_isolated",
         "APP_GENERATION_ACCEPTANCE_USER_ID": uuid.uuid4(),
         "APP_GENERATION_ACCEPTANCE_EXPIRES_AT": datetime.now(UTC) + timedelta(hours=1),

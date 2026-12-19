@@ -13,6 +13,7 @@ from sqlmodel import Session, col, select
 
 from app.core.config import settings
 from app.models import AppOrder, AppOrderEvent, AppPaymentCase, AppUser
+from app.services.account_deletion import get_deletion_request
 from app.services.coin_wallet import adjust_coin_balance
 from app.services.paypal_client import (
     PayPalClient,
@@ -587,6 +588,10 @@ def resolve_case(
         .select_from(AppPaymentCase)
         .where(AppPaymentCase.app_user_id == user.id, AppPaymentCase.status == "open")
     ).one()
-    user.payment_hold = bool(remaining)
+    # Closing the last payment case must not clear a separate account-deletion
+    # hold. The request remains active until verified account cleanup finishes.
+    user.payment_hold = (
+        bool(remaining) or get_deletion_request(session, user.id) is not None
+    )
     session.add(user)
     return case

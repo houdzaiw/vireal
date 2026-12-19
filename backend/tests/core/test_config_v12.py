@@ -37,6 +37,13 @@ def test_database_url_is_normalized_and_email_defaults_are_computed() -> None:
 @pytest.mark.parametrize(
     ("overrides", "message"),
     [
+        ({"DATABASE_POOL_SIZE": 0}, "DATABASE_POOL_SIZE"),
+        ({"DATABASE_POOL_MAX_OVERFLOW": -1}, "DATABASE_POOL_MAX_OVERFLOW"),
+        ({"DATABASE_POOL_TIMEOUT_SECONDS": 0}, "DATABASE_POOL_TIMEOUT_SECONDS"),
+        (
+            {"DATABASE_POOL_TIMEOUT_SECONDS": float("inf")},
+            "DATABASE_POOL_TIMEOUT_SECONDS",
+        ),
         ({"REPLICATE_WEBHOOK_URL": "http://example.com/hook"}, "must use HTTPS"),
         (
             {"REPLICATE_WEBHOOK_SIGNING_SECRET": "invalid"},
@@ -121,6 +128,14 @@ def test_database_url_is_normalized_and_email_defaults_are_computed() -> None:
         ({"VIDEO_CLEANUP_INTERVAL_SECONDS": 0}, "INTERVAL_SECONDS must be positive"),
         ({"APP_USER_DAILY_REAL_SUBMISSIONS": 0}, "SUBMISSIONS must be positive"),
         ({"APP_USER_MAX_CONCURRENT_VIDEO_TASKS": 0}, "TASKS must be positive"),
+        (
+            {"APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS": 0},
+            "APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS must be positive",
+        ),
+        (
+            {"APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS": -1},
+            "APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS must be positive",
+        ),
         ({"APP_WAN_DAILY_GLOBAL_SUBMISSIONS": 0}, "SUBMISSIONS must be positive"),
         ({"APP_EFFECT_MAX_DURATION_SECONDS": 12}, "APP_EFFECT_MAX_DURATION_SECONDS"),
         ({"MAX_CATALOG_IMAGE_BYTES": 0}, "IMAGE_BYTES must be positive"),
@@ -167,6 +182,17 @@ def test_complete_external_service_configuration_is_accepted() -> None:
     assert configured.APP_AUTH_MODE == "clerk"
 
 
+def test_global_concurrency_defaults_to_one_and_is_independent() -> None:
+    configured = _settings(APP_USER_MAX_CONCURRENT_VIDEO_TASKS=3)
+    assert configured.APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS == 1
+    assert (
+        _settings(
+            APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS=2
+        ).APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS
+        == 2
+    )
+
+
 def test_effect_duration_release_gate_defaults_to_ten_seconds() -> None:
     assert _settings().APP_EFFECT_MAX_DURATION_SECONDS == 10
     assert (
@@ -189,6 +215,8 @@ def _commerce_settings(**overrides: Any) -> Settings:
         "PAYPAL_MERCHANT_ID": "unit-merchant",
         "PAYPAL_WEBHOOK_ID": "unit-webhook",
         "APP_PUBLIC_REGISTRATION_ENABLED": True,
+        "APP_ACCOUNT_DELETION_DAYS": 14,
+        "APP_ACCOUNT_DELETION_RETENTION_NOTICE": "Required payment records remain for the approved retention period.",
         "APP_COMMERCE_TERMS_APPROVED": True,
         "APP_AUTH_MODE": "clerk",
         "CLERK_ISSUER_URL": "https://clerk.example.com",
@@ -201,6 +229,8 @@ def _commerce_settings(**overrides: Any) -> Settings:
         "APP_EDGE_SIGNING_SECRET": "unit-edge-secret-with-at-least-32-characters",
         "LOCAL_DEMO_ENABLED": False,
         "APP_LEGACY_VIDEO_TASKS_ENABLED": False,
+        "APP_LAUNCH_EFFECT_SLUGS": ["dance-1"],
+        "APP_VIDEO_SUBMISSIONS_ENABLED": True,
     }
     values.update(overrides)
     return _settings(**values)
@@ -219,6 +249,8 @@ def _commerce_settings(**overrides: Any) -> Settings:
         {"APP_LEGACY_VIDEO_TASKS_ENABLED": True},
         {"ADMIN_PUBLIC_SIGNUP_ENABLED": True},
         {"APP_AUTH_MODE": "device"},
+        {"APP_ACCOUNT_DELETION_DAYS": None},
+        {"APP_ACCOUNT_DELETION_RETENTION_NOTICE": "   "},
         {"APP_GLOBAL_DAILY_REAL_SUBMISSIONS": 0},
         {"PAYPAL_REQUEST_TIMEOUT_SECONDS": 0},
     ],
