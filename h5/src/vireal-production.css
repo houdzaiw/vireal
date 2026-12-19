@@ -82,6 +82,16 @@ button.status-chip { border:0;cursor:pointer; }
 .concept-actions { display: flex; gap: 9px; margin: 14px 0 26px; }
 .concept-action { min-height: 44px; padding: 10px 18px; border: 1px solid rgba(255,255,255,.15); border-radius: 999px; background: rgba(255,255,255,.04); color: #d5d9e3; font: inherit; font-size: 14px; cursor: pointer; }
 .concept-action.selected { border-color: #b7a8ff; background: rgba(183,168,255,.18); color: #fff; }
+.pet-trial { margin: 0 0 26px; padding: 16px; border: 1px solid rgba(183,168,255,.35); border-radius: 18px; background: rgba(183,168,255,.07); }
+.pet-trial-kicker { color: #d6caff; font-size: 12px; font-weight: 700; }
+.pet-trial h2 { margin: 8px 0; color: #fff; font-size: 17px; }
+.pet-trial p { margin: 0 0 14px; color: #c6d0dc; font-size: 13px; line-height: 1.65; }
+.pet-trial-media { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pet-trial-media figure { min-width: 0; margin: 0; }
+.pet-trial-media img, .pet-trial-media video { display: block; width: 100%; aspect-ratio: 3 / 4; border-radius: 10px; background: #111b27; object-fit: cover; }
+.pet-trial-media figcaption { margin-top: 7px; color: #e2e4ec; font-size: 12px; text-align: center; }
+.pet-trial .pet-trial-source { margin: 12px 0 0; font-size: 12px; }
+.pet-trial-source a { color: #d6caff; text-decoration: underline; text-underline-offset: 3px; }
 .concept-card:focus-visible, .concept-action:focus-visible, .concept-back:focus-visible, .creative-preview-footer a:focus-visible { outline: 2px solid #d6caff; outline-offset: 3px; }
 .concept-section h2 { margin: 0 0 17px; font-size: 17px; }
 .concept-steps { display: grid; gap: 15px; margin: 0; padding: 0; list-style: none; }

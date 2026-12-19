@@ -64,6 +64,8 @@ escaped_clerk_publishable_key="${escaped_clerk_publishable_key//|/\\|}"
 rm -rf "$output_dir"
 mkdir -p "$output_dir"
 mkdir -p "$output_dir/assets"
+cp "$source_dir/media/pet-orange-source.jpg" "$output_dir/assets/"
+cp "$source_dir/media/pet-orange-trial.mp4" "$output_dir/assets/"
 if [[ "$creative_preview_only" == "0" ]]; then
   mkdir -p "$output_dir/fallback/v1.1"
 fi

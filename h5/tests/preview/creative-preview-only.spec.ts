@@ -21,11 +21,21 @@ test("static creative preview exposes only three concepts without backend reques
   await page.locator('[data-concept="pet"]').click()
   await expect(page.getByRole("heading", { name: "宠物趣事" })).toBeFocused()
   await expect(page.locator("#app")).toContainText("非 AI 生成结果")
+  await expect(page.getByRole("heading", { name: "一张照片，生成 5 秒短片" })).toBeVisible()
+  await expect(page.locator(".pet-trial video source")).toHaveAttribute("src", "/assets/pet-orange-trial.mp4")
+  await expect(page.locator(".pet-trial-source a")).toHaveAttribute("href", "https://commons.wikimedia.org/wiki/File:Bailey.jpg")
+  await expect(page.locator(".pet-trial")).toContainText("不代表每次生成效果")
+  await page.locator(".pet-trial video").evaluate(async (video: HTMLVideoElement) => {
+    await video.play()
+  })
+  await expect.poll(() => page.locator(".pet-trial video").evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0)
+  expect(await page.locator(".pet-trial video").evaluate((video: HTMLVideoElement) => video.videoWidth)).toBeGreaterThan(0)
   await page.getByRole("button", { name: "轻跳" }).click()
   await expect(page.locator(".concept-stage.motion-hop")).toBeVisible()
   await expect(page.getByRole("button", { name: "轻跳" })).toBeFocused()
   await page.goto("/#concept?theme=object")
   await expect(page.getByRole("heading", { name: "物品脑洞" })).toBeVisible()
+  await expect(page.locator(".pet-trial")).toHaveCount(0)
   await page.goto("/#concept?theme=character")
   await expect(page.getByRole("heading", { name: "原创角色" })).toBeVisible()
   await page.goto("/#generate?video=kiss-1")
@@ -48,6 +58,7 @@ test("creative preview remains readable and touchable at phone width", async ({ 
   for (const [route, selectors] of [
     ["home", [".concept-card", ".creative-preview-footer a"]],
     ["concept?theme=character", [".concept-back", ".concept-action", ".creative-preview-footer a"]],
+    ["concept?theme=pet", [".concept-back", ".concept-action", ".creative-preview-footer a"]],
     ["privacy", [".creative-preview-footer a"]],
   ] as const) {
     await page.goto(`/#${route}`)
