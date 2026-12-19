@@ -23,7 +23,8 @@ import { createIdempotencyKey } from "@/utils"
 const reviewChecks = [
   {
     id: "subject_continuity",
-    label: "与原图核对脸、毛色、耳朵、尾巴、口鼻和配饰；形状、颜色或文字漂移时拒绝",
+    label:
+      "与原图核对脸、毛色、耳朵、尾巴、口鼻和配饰；形状、颜色或文字漂移时拒绝",
   },
   { id: "requested_motion", label: "承诺的动作清楚可见，且没有明显越界" },
   {

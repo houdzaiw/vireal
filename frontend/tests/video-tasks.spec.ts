@@ -250,13 +250,15 @@ for (const decision of ["approve", "reject"] as const) {
     await page.getByRole("button", { name: "加载原图" }).click()
     await expect(page.getByAltText("待比对的用户原图")).toBeVisible()
     await page
-      .getByRole("checkbox", { name: "我已核查此视频并记录审核原因。" })
+      .getByRole("checkbox", {
+        name: "我已完整播放视频，对照原图核查开头、中段和结尾，并记录审核原因。",
+      })
       .check()
     if (decision === "approve") {
       await expect(action).toBeDisabled()
       await page.getByRole("checkbox", { name: /与原图核对脸/ }).check()
       await page.getByRole("checkbox", { name: /承诺的动作清楚可见/ }).check()
-      await page.getByRole("checkbox", { name: /无明显畸形/ }).check()
+      await page.getByRole("checkbox", { name: /整段无尾巴分叉/ }).check()
     }
     await action.click()
     await expect.poll(() => previews).toBe(1)

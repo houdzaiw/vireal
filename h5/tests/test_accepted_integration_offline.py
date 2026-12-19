@@ -500,6 +500,9 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
     def test_h5_workflow_only_adds_history_and_complete_offline_regression(self):
         path = ".github/workflows/test-h5.yml"
         old, new = accepted(path), current(path)
+        pilot_branch = "      - codex/pilot-five-global-one-20261101\n"
+        self.assertEqual(new.count(pilot_branch), 1)
+        new = new.replace(pilot_branch, "", 1)
         preview_steps = (
             "      - name: Build static creative preview\n"
             "        run: bun run build\n"
@@ -699,6 +702,7 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 ".github/workflows/playwright.yml",
                 ".github/workflows/test-docker-compose.yml",
                 ".github/workflows/test-backend.yml",
+                ".github/workflows/test-video-task-admin-ui.yml",
                 "backend/tests/services/test_alert_limits.py",
                 "tools/operations/backup_once.py",
                 "tools/operations/backup_capacity.py",
