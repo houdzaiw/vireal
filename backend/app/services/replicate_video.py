@@ -18,12 +18,19 @@ WAN_R2V_MODEL = "wan-video/wan-2.7-r2v"
 WAN_I2V_MODEL = "wan-video/wan-2.2-i2v-a14b"
 MINIMAX_VIDEO_01_MODEL = "minimax/video-01"
 SEEDANCE_R2V_MODEL = "bytedance/seedance-2.0"
+SEEDANCE_LITE_I2V_MODEL = "bytedance/seedance-1-lite"
 WAN_ANIMATE_MODEL = "wan-video/wan-2.2-animate-animation"
 
 _MODEL_PATTERN = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 _PREDICTION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 _SUPPORTED_R2V_MODELS = frozenset(
-    {WAN_R2V_MODEL, WAN_I2V_MODEL, MINIMAX_VIDEO_01_MODEL, SEEDANCE_R2V_MODEL}
+    {
+        WAN_R2V_MODEL,
+        WAN_I2V_MODEL,
+        MINIMAX_VIDEO_01_MODEL,
+        SEEDANCE_R2V_MODEL,
+        SEEDANCE_LITE_I2V_MODEL,
+    }
 )
 _SUPPORTED_ANIMATE_MODELS = frozenset({WAN_ANIMATE_MODEL})
 
@@ -148,6 +155,15 @@ class ReplicateVideoClient:
                 reference_image_urls=provider_reference_image_urls,
                 prompt=prompt,
                 duration=duration,
+            )
+        elif selected_model == SEEDANCE_LITE_I2V_MODEL:
+            prediction_input = _build_seedance_lite_i2v_input(
+                reference_image_urls=provider_reference_image_urls,
+                prompt=prompt,
+                duration=duration,
+                resolution=resolution,
+                negative_prompt=negative_prompt,
+                seed=seed,
             )
         else:
             prediction_input = _build_seedance_r2v_input(
@@ -358,6 +374,37 @@ def _build_seedance_r2v_input(
         "resolution": resolution,
         "aspect_ratio": aspect_ratio,
         "generate_audio": True,
+    }
+    if seed is not None:
+        prediction_input["seed"] = seed
+    return prediction_input
+
+
+def _build_seedance_lite_i2v_input(
+    *,
+    reference_image_urls: Sequence[str],
+    prompt: str,
+    duration: int,
+    resolution: str,
+    negative_prompt: str | None,
+    seed: int | None,
+) -> dict[str, Any]:
+    if len(reference_image_urls) != 1 or duration != 5:
+        raise ValueError("Seedance Lite I2V requires one image and five seconds")
+    if resolution != "720p":
+        raise ValueError("The reviewed Seedance Lite I2V candidate uses 720p")
+    if negative_prompt:
+        raise ValueError("Seedance Lite I2V does not accept a negative prompt")
+    if len(prompt.strip()) > 4000:
+        raise ValueError("Seedance Lite I2V prompt must be at most 4000 characters")
+
+    prediction_input: dict[str, Any] = {
+        "image": reference_image_urls[0],
+        "prompt": prompt.strip(),
+        "duration": duration,
+        "resolution": resolution,
+        "fps": 24,
+        "camera_fixed": True,
     }
     if seed is not None:
         prediction_input["seed"] = seed

@@ -5,6 +5,7 @@ import pytest
 
 from app.services.replicate_video import (
     MINIMAX_VIDEO_01_MODEL,
+    SEEDANCE_LITE_I2V_MODEL,
     SEEDANCE_R2V_MODEL,
     WAN_I2V_MODEL,
     ReplicateAPIError,
@@ -236,6 +237,68 @@ async def test_seedance_candidate_accepts_two_images_and_fifteen_seconds() -> No
         "aspect_ratio": "9:16",
         "generate_audio": True,
     }
+
+
+@pytest.mark.anyio
+async def test_seedance_lite_i2v_uses_reviewed_pet_trial_schema() -> None:
+    captured_request: httpx.Request | None = None
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal captured_request
+        captured_request = request
+        return httpx.Response(201, json={"id": "prediction-pet", "status": "starting"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
+        client = ReplicateVideoClient(api_token="test-token", http_client=http_client)
+        submission = await client.submit_reference_to_video(
+            reference_image_urls=["https://private-r2.example/pet.jpg"],
+            prompt="The same dog blinks and slightly turns its head.",
+            duration=5,
+            resolution="720p",
+            seed=2024,
+            model=SEEDANCE_LITE_I2V_MODEL,
+        )
+
+    assert submission.provider_task_id == "prediction-pet"
+    assert captured_request is not None
+    assert (
+        captured_request.url.path == "/v1/models/bytedance/seedance-1-lite/predictions"
+    )
+    assert json.loads(captured_request.content)["input"] == {
+        "image": "https://private-r2.example/pet.jpg",
+        "prompt": "The same dog blinks and slightly turns its head.",
+        "duration": 5,
+        "resolution": "720p",
+        "fps": 24,
+        "camera_fixed": True,
+        "seed": 2024,
+    }
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("images", "duration", "resolution", "negative_prompt"),
+    [
+        (["https://example.com/a.jpg", "https://example.com/b.jpg"], 5, "720p", None),
+        (["https://example.com/a.jpg"], 10, "720p", None),
+        (["https://example.com/a.jpg"], 5, "1080p", None),
+        (["https://example.com/a.jpg"], 5, "720p", "no distortion"),
+    ],
+)
+async def test_seedance_lite_i2v_rejects_unreviewed_inputs(
+    images: list[str], duration: int, resolution: str, negative_prompt: str | None
+) -> None:
+    async with httpx.AsyncClient() as http_client:
+        client = ReplicateVideoClient(api_token="test-token", http_client=http_client)
+        with pytest.raises(ValueError):
+            await client.submit_reference_to_video(
+                reference_image_urls=images,
+                prompt="A subtle blink.",
+                duration=duration,
+                resolution=resolution,  # type: ignore[arg-type]
+                negative_prompt=negative_prompt,
+                model=SEEDANCE_LITE_I2V_MODEL,
+            )
 
 
 @pytest.mark.anyio

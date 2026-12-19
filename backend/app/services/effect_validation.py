@@ -1,12 +1,19 @@
 from app.services.replicate_video import (
     MINIMAX_VIDEO_01_MODEL,
+    SEEDANCE_LITE_I2V_MODEL,
     SEEDANCE_R2V_MODEL,
     WAN_I2V_MODEL,
     WAN_R2V_MODEL,
 )
 
 SUPPORTED_EFFECT_MODELS = frozenset(
-    {MINIMAX_VIDEO_01_MODEL, WAN_R2V_MODEL, WAN_I2V_MODEL, SEEDANCE_R2V_MODEL}
+    {
+        MINIMAX_VIDEO_01_MODEL,
+        WAN_R2V_MODEL,
+        WAN_I2V_MODEL,
+        SEEDANCE_R2V_MODEL,
+        SEEDANCE_LITE_I2V_MODEL,
+    }
 )
 
 
@@ -41,6 +48,13 @@ def validate_effect_variant(
             raise ValueError("Seedance requires 1–9 images and a 2–15 second duration")
         if negative_prompt:
             raise ValueError("Seedance does not accept a negative prompt")
+    elif model == SEEDANCE_LITE_I2V_MODEL:
+        if input_image_count != 1 or duration_seconds != 5:
+            raise ValueError("Seedance Lite I2V requires one image and five seconds")
+        if negative_prompt:
+            raise ValueError("Seedance Lite I2V does not accept a negative prompt")
+        if len(prompt.strip()) > 4000:
+            raise ValueError("Seedance Lite I2V prompt must be at most 4000 characters")
 
 
 def execution_type_for_model(model: str) -> str:
@@ -48,6 +62,6 @@ def execution_type_for_model(model: str) -> str:
         return "minimax"
     if model in {WAN_R2V_MODEL, WAN_I2V_MODEL}:
         return "wan"
-    if model == SEEDANCE_R2V_MODEL:
+    if model in {SEEDANCE_R2V_MODEL, SEEDANCE_LITE_I2V_MODEL}:
         return "seedance"
     raise ValueError("Unsupported effect model")
