@@ -69,9 +69,21 @@ class AdminUploadsPublic(SQLModel):
     count: int
 
 
-UploadReviewCheck = Literal["usage_rights", "effect_scope", "content_safety"]
+UploadReviewCheck = Literal[
+    "usage_rights",
+    "effect_scope",
+    "content_safety",
+    "subject_visibility",
+    "image_quality",
+]
 REQUIRED_UPLOAD_REVIEW_CHECKS = frozenset(
-    {"usage_rights", "effect_scope", "content_safety"}
+    {
+        "usage_rights",
+        "effect_scope",
+        "content_safety",
+        "subject_visibility",
+        "image_quality",
+    }
 )
 
 

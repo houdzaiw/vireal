@@ -109,7 +109,13 @@ def test_pending_image_needs_review_and_owner_only_preview(
         "decision": "approve",
         "reason": "Reviewed source image",
         "idempotency_key": f"qa-{uuid.uuid4()}",
-        "review_checks": ["usage_rights", "effect_scope", "content_safety"],
+        "review_checks": [
+            "usage_rights",
+            "effect_scope",
+            "content_safety",
+            "subject_visibility",
+            "image_quality",
+        ],
     }
     assert (
         client.post(
@@ -189,7 +195,13 @@ def test_rejection_deletes_source_and_unconfirmed_rights_cannot_be_approved(
         "decision": "approve",
         "reason": "Reviewed source image",
         "idempotency_key": f"qa-{uuid.uuid4()}",
-        "review_checks": ["usage_rights", "effect_scope", "content_safety"],
+        "review_checks": [
+            "usage_rights",
+            "effect_scope",
+            "content_safety",
+            "subject_visibility",
+            "image_quality",
+        ],
     }
     assert client.post(path, headers=admin_headers, json=body).status_code == 409
     body["decision"] = "reject"
@@ -262,7 +274,13 @@ def test_deletion_request_blocks_admin_approval_but_allows_rejection(
         "decision": "approve",
         "reason": "Reviewed image before deletion request",
         "idempotency_key": str(uuid.uuid4()),
-        "review_checks": ["usage_rights", "effect_scope", "content_safety"],
+        "review_checks": [
+            "usage_rights",
+            "effect_scope",
+            "content_safety",
+            "subject_visibility",
+            "image_quality",
+        ],
     }
     task_approval = {
         "decision": "approve",

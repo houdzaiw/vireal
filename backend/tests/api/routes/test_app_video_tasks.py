@@ -721,6 +721,11 @@ def test_mocked_upload_prediction_webhook_worker_and_playback_flow(
         "decision": "approve",
         "reason": "Reviewed synthetic video for test",
         "idempotency_key": str(uuid.uuid4()),
+        "review_checks": [
+            "subject_continuity",
+            "requested_motion",
+            "visual_quality",
+        ],
     }
     blocked = client.post(
         admin_task_root + "/content-review",
@@ -751,6 +756,12 @@ def test_mocked_upload_prediction_webhook_worker_and_playback_flow(
         admin_task_root + "/review-video", headers=superuser_token_headers
     )
     assert refreshed_preview.status_code == 200
+    incomplete = client.post(
+        admin_task_root + "/content-review",
+        headers=superuser_token_headers,
+        json={**review_body, "review_checks": ["subject_continuity"]},
+    )
+    assert incomplete.status_code == 422
     reviewed = client.post(
         admin_task_root + "/content-review",
         headers=superuser_token_headers,

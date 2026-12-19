@@ -89,8 +89,15 @@ class AdminVideoTaskResolve(AdminVideoTaskAction):
     provider_confirmed: Literal[True]
 
 
+VideoReviewCheck = Literal["subject_continuity", "requested_motion", "visual_quality"]
+REQUIRED_VIDEO_REVIEW_CHECKS = frozenset(
+    {"subject_continuity", "requested_motion", "visual_quality"}
+)
+
+
 class AdminVideoTaskContentReview(AdminVideoTaskAction):
     decision: Literal["approve", "reject"]
+    review_checks: list[VideoReviewCheck] = Field(default_factory=list)
 
 
 def _review_filter() -> ColumnElement[bool]:
@@ -324,6 +331,11 @@ def review_video_delivery(
         ).first()
         if preview is None:
             raise HTTPException(409, "Open the private video before approval")
+        if (
+            len(body.review_checks) != len(REQUIRED_VIDEO_REVIEW_CHECKS)
+            or set(body.review_checks) != REQUIRED_VIDEO_REVIEW_CHECKS
+        ):
+            raise HTTPException(422, "Complete the video quality review checklist")
         task.delivery_review_status = "approved"
     task.delivery_reviewed_at = now
     task.delivery_reviewed_by_admin_id = current_admin.id
