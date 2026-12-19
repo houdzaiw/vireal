@@ -23,10 +23,13 @@ import { createIdempotencyKey } from "@/utils"
 const reviewChecks = [
   {
     id: "subject_continuity",
-    label: "与原图核对脸、毛色和配饰；项圈、吊牌、文字变化时拒绝",
+    label: "与原图核对脸、毛色、耳朵、尾巴、口鼻和配饰；形状、颜色或文字漂移时拒绝",
   },
   { id: "requested_motion", label: "承诺的动作清楚可见，且没有明显越界" },
-  { id: "visual_quality", label: "无明显畸形、过曝、闪烁或场景突变" },
+  {
+    id: "visual_quality",
+    label: "整段无尾巴分叉、口部失真等畸形，也无过曝、闪烁或场景突变",
+  },
 ] as const
 
 export const Route = createFileRoute("/_layout/video-tasks")({
@@ -463,7 +466,7 @@ function VideoTasks() {
                           setReviewConfirmed(event.target.checked)
                         }
                       />
-                      我已核查此视频并记录审核原因。
+                      我已完整播放视频，对照原图核查开头、中段和结尾，并记录审核原因。
                     </label>
                     <fieldset className="space-y-2 rounded border p-3">
                       <legend className="px-1 text-sm font-medium">
