@@ -24,6 +24,7 @@ from app.models import (
     AppVideoTaskWebhookEvent,
 )
 from app.services.replicate_video import (
+    SEEDANCE_LITE_I2V_MODEL,
     ReplicateAPIError,
     ReplicateConfigurationError,
 )
@@ -229,7 +230,9 @@ def _publish_effect(
             "model_type": "reference-to-video",
             "prompt": "Create a safe natural cinematic moment.",
             "negative_prompt": (
-                None if model == "bytedance/seedance-2.0" else "blur, distortion"
+                None
+                if model in {"bytedance/seedance-2.0", SEEDANCE_LITE_I2V_MODEL}
+                else "blur, distortion"
             ),
             "prompt_version": "test-v1",
             "is_default": True,
@@ -584,6 +587,74 @@ def test_effect_task_double_image_debit_idempotency_concurrency_and_refund(
     )
     assert disabled_category.status_code == 200
     assert unavailable.status_code == 409
+
+
+def test_seedance_lite_catalog_effect_submits_one_paid_image_task(
+    client: TestClient,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    superuser_token_headers: dict[str, str],
+) -> None:
+    provider = FakeProvider()
+    _enable_mock_replicate(monkeypatch, provider)
+    monkeypatch.setattr(settings, "LOCAL_DEMO_ENABLED", False)
+    category = client.post(
+        f"{settings.API_V1_STR}/admin/app/effect-categories",
+        headers=superuser_token_headers,
+        json={
+            "slug": f"pet-task-{uuid.uuid4().hex[:8]}",
+            "name_zh": "宠物任务测试",
+            "name_en": "PET TASK TEST",
+            "tones": ["#123456", "#345678", "#abcdef"],
+            "sort_order": 999,
+            "is_enabled": True,
+        },
+    ).json()
+    effect = client.get(
+        f"{settings.API_V1_STR}/admin/app/effects",
+        params={"category_id": category["id"]},
+        headers=superuser_token_headers,
+    ).json()["data"][0]
+    configured = _publish_effect(
+        client=client,
+        admin_headers=superuser_token_headers,
+        effect=effect,
+        input_image_count=1,
+        model=SEEDANCE_LITE_I2V_MODEL,
+        duration_seconds=5,
+        coin_cost=4,
+    )
+    headers, login = app_authentication_headers(client=client)
+    _grant_coins(
+        client=client,
+        admin_headers=superuser_token_headers,
+        app_user_id=str(login["app_user"]["id"]),
+        amount=4,
+    )
+    upload = _upload_image(client, headers)
+    body = {
+        "effect_id": configured["effect"]["id"],
+        "variant_id": configured["variant"]["id"],
+        "upload_ids": [upload["id"]],
+    }
+    accepted = client.post(
+        f"{settings.API_V1_STR}/app/video-tasks",
+        headers={**headers, "Idempotency-Key": "seedance-lite-pet-task"},
+        json=body,
+    )
+
+    assert accepted.status_code == 202
+    task = db.get(AppVideoTask, uuid.UUID(accepted.json()["id"]))
+    assert task is not None
+    assert task.model == SEEDANCE_LITE_I2V_MODEL
+    assert accepted.json()["execution_type"] == "seedance"
+    assert accepted.json()["coin_cost"] == 4
+    assert accepted.json()["balance"] == 0
+    assert len(provider.calls) == 1
+    assert provider.calls[0]["model"] == SEEDANCE_LITE_I2V_MODEL
+    assert provider.calls[0]["reference_image_urls"] == [upload["url"]]
+    assert provider.calls[0]["duration"] == 5
+    assert provider.calls[0]["negative_prompt"] is None
 
 
 def test_mocked_upload_prediction_webhook_worker_and_playback_flow(
