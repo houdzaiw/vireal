@@ -20,6 +20,11 @@ PROFILE_HEADS = {
     "candidate-30": ("cb40c1c38c1ab4e9ea60063e8916dda083575417", "d6e7f8a9b0c1", 30),
     "candidate-33": ("d0728f31eac325430e0107c44aad5fae1f3151a9", "e7f8a9b0c1d2", 33),
     "candidate-35": ("e756c2a1580fa68213cbcb148b508bda8a83d1d8", "9d2e4f6a8b0c", 35),
+    "candidate-35-restricted": (
+        "e756c2a1580fa68213cbcb148b508bda8a83d1d8",
+        "9d2e4f6a8b0c",
+        35,
+    ),
 }
 EXTRA_TABLES = (
     "app_budget_window",
@@ -47,6 +52,7 @@ PRODUCTION_TARGET_SHA256 = {
     "candidate-30": "6527b3fd0c4d6ae12f8d7c03f2e69509158837b80202252a2d9df7b1da4c1713",
     "candidate-33": "6527b3fd0c4d6ae12f8d7c03f2e69509158837b80202252a2d9df7b1da4c1713",
     "candidate-35": "cf4568857095f6f39869a5c9b300cfedf871e6add20843fa46a6640fed52121c",
+    "candidate-35-restricted": "387cfe0311542a802cd3eb651c8624c9f9286811dd7fb51b6b4b6645e2d28391",
 }
 VENDOR_SOURCES = {
     "security.html": "https://neon.com/security",

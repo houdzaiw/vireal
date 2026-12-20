@@ -314,6 +314,31 @@ class ResourceProfileTests(unittest.TestCase):
             (*additions, "app_video_task_report", "app_account_deletion_request"),
         )
         self.assertEqual(backup.PROFILE_HEADS["candidate-35"][1:], ("9d2e4f6a8b0c", 35))
+        self.assertEqual(
+            backup.profile_extra_tables("candidate-35-restricted"),
+            backup.profile_extra_tables("candidate-35"),
+        )
+        self.assertEqual(
+            backup.PROFILE_HEADS["candidate-35-restricted"][1:],
+            ("9d2e4f6a8b0c", 35),
+        )
+
+    def test_restricted_backup_target_cannot_use_owner_profile(self):
+        target = {
+            "database": "vireal",
+            "host": "ep-frosty-leaf-b7g7ifks.c-13.us-east-1.aws.neon.tech",
+            "plan": "Launch",
+            "project": "autumn-dew-94655390",
+            "region": "aws-us-east-1",
+            "role": "vireal_prod_backup_readonly",
+        }
+        self.assertTrue(backup.production_target(target, "candidate-35-restricted"))
+        self.assertFalse(backup.production_target(target, "candidate-35"))
+        self.assertFalse(
+            backup.production_target(
+                target | {"role": "vireal_owner"}, "candidate-35-restricted"
+            )
+        )
 
     def test_unknown_profile_is_not_an_escape_hatch(self):
         with self.assertRaises(ValueError):
