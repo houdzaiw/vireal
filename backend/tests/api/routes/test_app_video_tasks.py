@@ -776,6 +776,35 @@ def test_fal_pet_effect_submits_once_and_reconciles_by_queue_id(
     assert task.status == "saving"
     assert task.provider_output_url == "https://v3.fal.media/files/a/pet.mp4"
 
+    storage = FakeVideoStorage()
+    normalizations: list[int] = []
+
+    def normalize(source: Path, output: Path, duration: int) -> None:
+        normalizations.append(duration)
+        output.write_bytes(source.read_bytes())
+
+    def output_handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "https://v3.fal.media/files/a/pet.mp4"
+        return httpx.Response(
+            200, content=MP4_BYTES, headers={"Content-Type": "video/mp4"}
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(output_handler)) as http_client:
+        assert process_next_video_task(
+            storage=storage,
+            http_client=http_client,
+            provider_video_normalizer=normalize,
+            generated_video_labeler=lambda source, output, _task_id, _duration: (
+                output.write_bytes(source.read_bytes())
+            ),
+        )
+    db.refresh(task)
+    assert normalizations == [5]
+    assert storage.stored_content == MP4_BYTES
+    assert task.status == "succeeded"
+    assert task.delivery_review_status == "pending"
+    assert task.provider_output_url is None
+
 
 def test_fal_ambiguous_submit_remains_unknown_without_refund_or_resubmit(
     client: TestClient,
