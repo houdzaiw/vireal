@@ -193,6 +193,7 @@ def test_public_email_registration_has_no_invitation_or_five_user_ceiling(
 ) -> None:
     monkeypatch.setattr(settings, "ENVIRONMENT", "production")
     monkeypatch.setattr(settings, "APP_PUBLIC_REGISTRATION_ENABLED", True)
+    monkeypatch.setattr(settings, "APP_PUBLIC_MARKET_COUNTRIES", ["US"])
     monkeypatch.setattr(settings, "APP_REGION_ENFORCEMENT_ENABLED", True)
     monkeypatch.setattr(
         settings, "APP_EDGE_SIGNING_SECRET", "synthetic-order-edge-secret-at-least-32"

@@ -625,6 +625,37 @@ def test_geo_signature_and_no_secrets(client, monkeypatch):
     assert client.get(path).headers["cache-control"] == "no-store"
 
 
+def test_public_market_only_accepts_signed_approved_buyer_countries(
+    client, monkeypatch
+):
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "APP_PUBLIC_REGISTRATION_ENABLED", True)
+    monkeypatch.setattr(settings, "APP_REGION_ENFORCEMENT_ENABLED", True)
+    monkeypatch.setattr(settings, "APP_PUBLIC_MARKET_COUNTRIES", ["US"])
+    monkeypatch.setattr(
+        settings,
+        "APP_EDGE_SIGNING_SECRET",
+        "unit-test-edge-signing-key-over-32-characters",
+    )
+    path = "/api/v1/app/paypal/config"
+    assert client.get(path, headers=signed_headers(path, country="US")).json()[
+        "region_allowed"
+    ]
+    for country in ("GB", "CN"):
+        assert not client.get(
+            path, headers=signed_headers(path, country=country)
+        ).json()["region_allowed"]
+    assert not client.get(path, headers={"CF-IPCountry": "US"}).json()["region_allowed"]
+    monkeypatch.setattr(settings, "APP_PUBLIC_MARKET_COUNTRIES", [])
+    assert not client.get(path, headers=signed_headers(path, country="US")).json()[
+        "region_allowed"
+    ]
+    monkeypatch.setattr(settings, "APP_REGION_ENFORCEMENT_ENABLED", False)
+    assert not client.get(path, headers=signed_headers(path, country="US")).json()[
+        "region_allowed"
+    ]
+
+
 def test_public_recharge_pauses_when_generation_supply_is_missing(
     client, commerce_setup, monkeypatch
 ):

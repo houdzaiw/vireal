@@ -146,6 +146,9 @@ class Settings(BaseSettings):
     APP_VIDEO_SUBMISSIONS_ENABLED: bool = False
     APP_COMMERCE_TERMS_APPROVED: bool = False
     APP_REGION_ENFORCEMENT_ENABLED: bool = False
+    # Countries approved for public buyers by the active merchant and launch review.
+    # Empty by default so a signed edge country alone cannot open public commerce.
+    APP_PUBLIC_MARKET_COUNTRIES: list[str] = []
     APP_EDGE_SIGNING_SECRET: str | None = None
     APP_EDGE_SIGNATURE_TOLERANCE_SECONDS: int = 60
     PAYPAL_ENABLED: bool = False
@@ -513,7 +516,36 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Public commerce requires real, priced generation only"
                 )
+        if (
+            self.public_market_restrictions_required()
+            and not self.APP_PUBLIC_MARKET_COUNTRIES
+        ):
+            raise ValueError("Public commerce requires approved buyer countries")
         return self
+
+    @field_validator("APP_PUBLIC_MARKET_COUNTRIES")
+    @classmethod
+    def _validate_public_market_countries(cls, values: list[str]) -> list[str]:
+        if any(
+            not re.fullmatch(r"[A-Z]{2}", value) or value in {"CN", "XX", "T1"}
+            for value in values
+        ) or len(set(values)) != len(values):
+            raise ValueError(
+                "Approved buyer countries must be unique eligible country codes"
+            )
+        return values
+
+    def public_market_restrictions_required(self) -> bool:
+        """Public payment or signup, excluding bounded private acceptance modes."""
+        return self.ENVIRONMENT == "production" and (
+            self.APP_PUBLIC_REGISTRATION_ENABLED
+            or (
+                self.PAYPAL_ENABLED
+                and not self.APP_PILOT_ENABLED
+                and not self.APP_LIVE_ACCEPTANCE_ENABLED
+                and not self.APP_PAYMENT_ONLY_ACCEPTANCE_ENABLED
+            )
+        )
 
     @field_validator("APP_PILOT_INVITED_EMAILS")
     @classmethod

@@ -226,6 +226,7 @@ def _commerce_settings(**overrides: Any) -> Settings:
         "CLERK_AUTHORIZED_PARTIES": ["https://app.example.com"],
         "ADMIN_PUBLIC_SIGNUP_ENABLED": False,
         "APP_REGION_ENFORCEMENT_ENABLED": True,
+        "APP_PUBLIC_MARKET_COUNTRIES": ["US"],
         "APP_EDGE_SIGNING_SECRET": "unit-edge-secret-with-at-least-32-characters",
         "LOCAL_DEMO_ENABLED": False,
         "APP_LEGACY_VIDEO_TASKS_ENABLED": False,
@@ -243,6 +244,10 @@ def _commerce_settings(**overrides: Any) -> Settings:
         {"PAYPAL_ENVIRONMENT": "sandbox"},
         {"APP_REGION_ENFORCEMENT_ENABLED": False},
         {"APP_EDGE_SIGNING_SECRET": "short"},
+        {"APP_PUBLIC_MARKET_COUNTRIES": []},
+        {"APP_PUBLIC_MARKET_COUNTRIES": ["US", "US"]},
+        {"APP_PUBLIC_MARKET_COUNTRIES": ["CN"]},
+        {"APP_PUBLIC_MARKET_COUNTRIES": ["us"]},
         {"PAYPAL_ENABLED": False},
         {"PAYPAL_CLIENT_SECRET": None},
         {"LOCAL_DEMO_ENABLED": True},
@@ -264,8 +269,19 @@ def test_complete_public_commerce_configuration_and_safe_defaults() -> None:
     assert _commerce_settings().PAYPAL_ENABLED
     defaults = _settings()
     assert not defaults.PAYPAL_ENABLED and not defaults.APP_PUBLIC_REGISTRATION_ENABLED
+    assert defaults.APP_PUBLIC_MARKET_COUNTRIES == []
     assert defaults.APP_GLOBAL_DAILY_REAL_SUBMISSIONS == 30
     assert defaults.APP_WAN_DAILY_GLOBAL_SUBMISSIONS == 30
+
+
+def test_public_payment_without_signup_still_requires_approved_buyer_countries() -> (
+    None
+):
+    with pytest.raises(ValidationError, match="approved buyer countries"):
+        _commerce_settings(
+            APP_PUBLIC_REGISTRATION_ENABLED=False,
+            APP_PUBLIC_MARKET_COUNTRIES=[],
+        )
 
 
 def test_railway_environment_is_recognized_without_a_duplicate_variable(

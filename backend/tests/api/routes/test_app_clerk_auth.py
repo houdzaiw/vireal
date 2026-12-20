@@ -104,6 +104,7 @@ def test_new_business_identity_requires_open_registration_and_signed_region(
         is None
     )
     monkeypatch.setattr(settings, "APP_PUBLIC_REGISTRATION_ENABLED", True)
+    monkeypatch.setattr(settings, "APP_PUBLIC_MARKET_COUNTRIES", ["US"])
     allowed = {**headers, **signed_headers(path, "POST", "US")}
     response = client.post(path, headers=allowed)
     assert response.status_code == 200 and response.json()["is_new_user"]

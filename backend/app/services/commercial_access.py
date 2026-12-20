@@ -374,6 +374,13 @@ def edge_country(request: Request) -> str | None:
 
 
 def region_allowed(request: Request) -> bool:
+    if settings.public_market_restrictions_required():
+        country = edge_country(request)
+        return bool(
+            settings.APP_REGION_ENFORCEMENT_ENABLED
+            and country not in {None, "CN", "XX", "T1"}
+            and country in settings.APP_PUBLIC_MARKET_COUNTRIES
+        )
     if not settings.APP_REGION_ENFORCEMENT_ENABLED:
         return True
     return edge_country(request) not in {None, "CN", "XX", "T1"}
