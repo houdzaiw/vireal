@@ -95,3 +95,18 @@ def test_landscape_subject_survives_portrait_delivery_without_audio(
     right = _pixel(frame, 680, 640)
     assert left[0] > 150 and left[1] < 90 and left[2] < 90
     assert right[2] > 120 and right[0] < 90 and right[1] < 90
+
+    # Older advanced tasks can reach the labeler without normalization. Their
+    # provider audio must not survive the final delivery step either.
+    direct_delivery = tmp_path / "directly-labeled.mp4"
+    label_generated_video(
+        source, direct_delivery, uuid.UUID("00000000-0000-0000-0000-000000000002"), 1
+    )
+    direct_probe = subprocess.run(
+        [ffprobe, "-v", "error", "-show_streams", "-of", "json", str(direct_delivery)],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+    direct_streams = json.loads(direct_probe.stdout)["streams"]
+    assert [stream["codec_type"] for stream in direct_streams] == ["video"]

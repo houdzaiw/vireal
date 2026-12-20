@@ -274,8 +274,7 @@ def label_generated_video(
             "format=auto,format=yuv420p[v]",
             "-map",
             "[v]",
-            "-map",
-            "0:a?",
+            "-an",
             "-t",
             str(duration),
             "-c:v",
@@ -284,8 +283,6 @@ def label_generated_video(
             "20",
             "-preset",
             "veryfast",
-            "-c:a",
-            "aac",
             "-metadata",
             f"AIGC={metadata}",
             "-movflags",
@@ -302,7 +299,7 @@ def label_generated_video(
                 "-v",
                 "error",
                 "-show_entries",
-                "format_tags=AIGC",
+                "format_tags=AIGC:stream=codec_type",
                 "-of",
                 "json",
                 str(output),
@@ -311,9 +308,11 @@ def label_generated_video(
             capture_output=True,
             timeout=settings.LOCAL_DEMO_TIMEOUT_SECONDS,
         )
-        observed = (
-            json.loads(probe.stdout).get("format", {}).get("tags", {}).get("AIGC")
-        )
+        probe_data = json.loads(probe.stdout)
+        observed = probe_data.get("format", {}).get("tags", {}).get("AIGC")
+        stream_types = [
+            stream.get("codec_type") for stream in probe_data.get("streams", [])
+        ]
     except (
         OSError,
         subprocess.CalledProcessError,
@@ -325,6 +324,8 @@ def label_generated_video(
         ) from exc
     if observed != metadata:
         raise VideoProcessingUnavailable("AI video metadata was not preserved")
+    if stream_types != ["video"]:
+        raise VideoProcessingUnavailable("Generated video must be silent")
 
 
 def _record_worker_failure(
