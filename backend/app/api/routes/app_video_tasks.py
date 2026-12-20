@@ -45,6 +45,12 @@ from app.services.effect_validation import (
     execution_type_for_model,
     validate_effect_variant,
 )
+from app.services.fal_video import (
+    FalAPIError,
+    FalConfigurationError,
+    FalVideoClient,
+    get_fal_video_client,
+)
 from app.services.generation_acceptance import (
     require_acceptance_variant,
     require_generation_access,
@@ -53,6 +59,7 @@ from app.services.generation_acceptance import (
 from app.services.replicate_video import (
     ReplicateAPIError,
     ReplicateConfigurationError,
+    ReplicateVideoClient,
     get_replicate_video_client,
 )
 from app.services.storage import ImageStorageError, get_image_storage
@@ -297,7 +304,9 @@ def _serialize_idempotent_task(
     return _serialize_video_task(session=session, task=existing)
 
 
-def _fallback_reason_for_api_error(exc: ReplicateAPIError) -> str | None:
+def _fallback_reason_for_api_error(
+    exc: ReplicateAPIError | FalAPIError,
+) -> str | None:
     if exc.status_code == 402:
         return "provider_insufficient_credit"
     if exc.status_code == 429:
@@ -342,8 +351,10 @@ async def create_video_task(
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> AppVideoTaskPublic:
     require_generation_access(request, session, current_app_user, verify_profile=True)
-    if not settings.REPLICATE_ENABLED and not settings.LOCAL_DEMO_ENABLED:
-        raise HTTPException(status_code=503, detail="Replicate integration is disabled")
+    if not (
+        settings.REPLICATE_ENABLED or settings.FAL_ENABLED or settings.LOCAL_DEMO_ENABLED
+    ):
+        raise HTTPException(status_code=503, detail="Video integration is disabled")
     idempotency_key = idempotency_key.strip()
     if not 8 <= len(idempotency_key) <= 255:
         raise HTTPException(
@@ -410,6 +421,7 @@ async def create_video_task(
         resolved_mode = "effect"
         resolved_duration = variant.duration_seconds
         planned_execution_type = execution_type_for_model(variant.model)
+        resolved_provider = variant.provider
         resolved_model = variant.model
         resolved_prompt = variant.prompt
         resolved_negative_prompt = variant.negative_prompt
@@ -431,6 +443,7 @@ async def create_video_task(
         resolved_mode = body.mode
         resolved_duration = body.duration
         planned_execution_type = "minimax" if body.mode == "standard" else "wan"
+        resolved_provider = "replicate"
         resolved_model = (
             settings.REPLICATE_STANDARD_MODEL
             if body.mode == "standard"
@@ -472,11 +485,17 @@ async def create_video_task(
         now=now,
     )
     attempted_count = 0
-    if settings.REPLICATE_POC_MAX_SUBMISSIONS > 0:
+    provider_submission_limit = (
+        settings.FAL_POC_MAX_SUBMISSIONS
+        if resolved_provider == "fal"
+        else settings.REPLICATE_POC_MAX_SUBMISSIONS
+    )
+    if provider_submission_limit > 0:
         attempted_count = session.exec(
             select(func.count())
             .select_from(AppVideoTask)
             .where(
+                AppVideoTask.provider == resolved_provider,
                 or_(
                     col(AppVideoTask.real_submission_counted_at).is_not(None),
                     col(AppVideoTask.status) == "submission_unknown",
@@ -485,8 +504,14 @@ async def create_video_task(
         ).one()
 
     fallback_reason: str | None = None
-    if not settings.REPLICATE_ENABLED:
-        fallback_reason = "replicate_disabled"
+    if not (
+        settings.FAL_ENABLED
+        if resolved_provider == "fal"
+        else settings.REPLICATE_ENABLED
+    ):
+        fallback_reason = (
+            "fal_disabled" if resolved_provider == "fal" else "replicate_disabled"
+        )
     elif user_count >= settings.APP_USER_DAILY_REAL_SUBMISSIONS:
         fallback_reason = "user_daily_quota"
     elif (
@@ -495,8 +520,8 @@ async def create_video_task(
     ):
         fallback_reason = "global_daily_quota"
     elif (
-        settings.REPLICATE_POC_MAX_SUBMISSIONS > 0
-        and attempted_count >= settings.REPLICATE_POC_MAX_SUBMISSIONS
+        provider_submission_limit > 0
+        and attempted_count >= provider_submission_limit
     ):
         fallback_reason = "poc_submission_limit"
     elif active_count >= settings.APP_USER_MAX_CONCURRENT_VIDEO_TASKS:
@@ -534,7 +559,7 @@ async def create_video_task(
         prompt_version_snapshot=variant.prompt_version if variant else None,
         upload_ids_json=json.dumps([str(upload_id) for upload_id in body.upload_ids]),
         mode=resolved_mode,
-        provider="local" if is_demo else "replicate",
+        provider="local" if is_demo else resolved_provider,
         model=model,
         execution_type=execution_type,
         is_demo=is_demo,
@@ -552,8 +577,12 @@ async def create_video_task(
     reserve_cost(
         session,
         key=f"video:{task.id}",
-        source="replicate" if not is_demo else "railway",
-        price_key=f"video:{model}:{resolved_duration}:720p:image-only",
+        source=resolved_provider if not is_demo else "railway",
+        price_key=(
+            f"video:{model}:{resolved_duration}:768P:image-only"
+            if resolved_provider == "fal" and not is_demo
+            else f"video:{model}:{resolved_duration}:720p:image-only"
+        ),
     )
     from app.services.resource_limits import reserve_generation
 
@@ -582,28 +611,38 @@ async def create_video_task(
     if is_demo:
         return _serialize_video_task(session=session, task=task)
 
-    client = None
+    client: FalVideoClient | ReplicateVideoClient | None = None
     try:
-        client = get_replicate_video_client()
-        submission = await client.submit_reference_to_video(
-            reference_image_urls=[upload.url for upload in uploads],
-            prompt=resolved_prompt,
-            duration=resolved_duration,
-            aspect_ratio="9:16",
-            resolution="720p",
-            negative_prompt=resolved_negative_prompt,
-            seed=None
-            if resolved_model == settings.REPLICATE_STANDARD_MODEL
-            else task.seed,
-            model=task.model,
-            webhook_url=_webhook_url(task.id),
-        )
+        if resolved_provider == "fal":
+            fal_client = get_fal_video_client()
+            client = fal_client
+            submission = await fal_client.submit_image_to_video(
+                image_url=uploads[0].url,
+                prompt=resolved_prompt,
+                duration=resolved_duration,
+            )
+        else:
+            replicate_client = get_replicate_video_client()
+            client = replicate_client
+            submission = await replicate_client.submit_reference_to_video(
+                reference_image_urls=[upload.url for upload in uploads],
+                prompt=resolved_prompt,
+                duration=resolved_duration,
+                aspect_ratio="9:16",
+                resolution="720p",
+                negative_prompt=resolved_negative_prompt,
+                seed=None
+                if resolved_model == settings.REPLICATE_STANDARD_MODEL
+                else task.seed,
+                model=task.model,
+                webhook_url=_webhook_url(task.id),
+            )
         # A completed webhook can race the create response. Refresh first so a
         # newer provider state is never overwritten with pending.
         task = _lock_video_task(session, task.id)
         if task.provider_task_id not in {None, submission.provider_task_id}:
             task.status = "submission_unknown"
-            task.error = "Replicate returned a conflicting prediction id"
+            task.error = "Provider returned a conflicting task ID"
         else:
             task.provider_task_id = submission.provider_task_id
             task.real_submission_counted_at = datetime.now(UTC)
@@ -618,7 +657,7 @@ async def create_video_task(
         if task.status == "submitting":
             task.status = "submission_unknown"
             task.error = (
-                "Replicate submission result is unknown; it will not be retried"
+                "Provider submission result is unknown; it will not be retried"
             )
     except ReplicateAPIError as exc:
         task = _lock_video_task(session, task.id)
@@ -638,7 +677,31 @@ async def create_video_task(
                 task.status = "failed"
                 task.error = str(exc)
                 task.completed_at = datetime.now(UTC)
-    except (ReplicateConfigurationError, ImageStorageError) as exc:
+    except FalAPIError as exc:
+        task = _lock_video_task(session, task.id)
+        if task.status == "submitting":
+            if exc.request_id or exc.ambiguous:
+                # The queue may have accepted a billable request. Never create
+                # a replacement automatically after a malformed response.
+                task.provider_task_id = exc.request_id
+                if exc.request_id:
+                    task.real_submission_counted_at = datetime.now(UTC)
+                task.status = "submission_unknown"
+                task.error = "fal submission needs provider reconciliation"
+            else:
+                reason = _fallback_reason_for_api_error(exc)
+                if reason is not None and settings.LOCAL_DEMO_ENABLED:
+                    _route_to_local_demo(
+                        task,
+                        reason=reason,
+                        now=datetime.now(UTC),
+                        provider_error=str(exc),
+                    )
+                else:
+                    task.status = "failed"
+                    task.error = str(exc)
+                    task.completed_at = datetime.now(UTC)
+    except (ReplicateConfigurationError, FalConfigurationError, ImageStorageError) as exc:
         task = _lock_video_task(session, task.id)
         if task.status == "submitting" and settings.LOCAL_DEMO_ENABLED:
             _route_to_local_demo(

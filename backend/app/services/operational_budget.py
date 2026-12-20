@@ -77,7 +77,10 @@ def exposure(session: Session, window: AppBudgetWindow, now: datetime) -> int:
         select(AppCostObservation).where(AppCostObservation.window_id == window.id)
     ).all()
     by_source = {row.source: row for row in observations}
-    if set(by_source) != SOURCES:
+    observed_sources = set(by_source)
+    if observed_sources not in (set(SOURCES), set(SOURCES) | {"fal"}) or (
+        settings.FAL_ENABLED and "fal" not in observed_sources
+    ):
         raise BudgetEvidenceError("sources_incomplete")
     reservations = session.exec(
         select(AppCostReservation).where(AppCostReservation.window_id == window.id)

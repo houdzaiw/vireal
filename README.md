@@ -122,6 +122,14 @@ REPLICATE_POC_MAX_SUBMISSIONS=0
 
 效果变体只允许 `minimax/video-01`、`wan-video/wan-2.7-r2v` 和 `bytedance/seedance-2.0`。正式环境必须保持 `LOCAL_DEMO_ENABLED=False`，避免额度或服务商异常时返回模拟生成；`REPLICATE_POC_MAX_SUBMISSIONS=0` 表示关闭历史累计 PoC 上限。每日额度、单用户并发额度和 Wan 全站额度仍会生效。任何 `submission_unknown` 都不得自动退款或重提，必须先核对服务商状态。
 
+### Fal 宠物单图候选（默认关闭）
+
+`FAL_ENABLED=False` 是默认值。代码仅接受 `minimax/h3-max-turbo/image-to-video` 的单张图、5 秒、768P 队列请求；生成结果仍由 Worker 转成无音轨的竖屏交付视频。准备受控验收时，在 API 与 Worker 同时设置 `FAL_ENABLED=True`、服务器端 `FAL_API_KEY`、`FAL_REQUEST_TIMEOUT_SECONDS=30` 和按批准额度填写的正整数 `FAL_POC_MAX_SUBMISSIONS`；零值不能与启用开关同时使用。必须使用 R2 图片存储，`R2_REPLICATE_URL_EXPIRE_SECONDS` 至少为 900 秒；正式环境保持 `LOCAL_DEMO_ENABLED=False`。不要把 API 密钥放入 H5。
+
+新效果变体的 `provider` 为 `fal`，`model` 为上述固定模型，`model_type` 为 `image-to-video`。预算价格键是 `video:minimax/h3-max-turbo/image-to-video:5:768P:image-only`，来源为 `fal`；在预算窗口录入该来源的实际花费、未报告上界及对应价格证据后才可开启新任务。该模型的目录展示随 `FAL_ENABLED` 关闭。发布效果、放入 `APP_LAUNCH_EFFECT_SLUGS`、开放注册和支付仍分别受现有发布门禁控制。
+
+提交请求关闭服务商自动重试，并将启动等待限制为 600 秒。队列 ID 持久化后由后台轮询对账；响应不明确的任务保留 `submission_unknown`，不得自动退款或重提。若队列显示完成但结果 URL 已过期，先人工核查服务商账单及任务，再决定客户处理。上线前需在受控环境用自有或获授权图片验证 API、Worker、R2 交付和人工对账，核对真实成本与输出质量。
+
 ### 五人受邀试运行（需另行批准配置及发布）
 
 `APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS=1` 将所有用户、模型和日期的在途真实任务合计限制为一个。检查与预留共用数据库事务锁，可约束多个 API 进程；`submission_unknown` 和输出保存／交付中的任务继续占位，不能只按 Worker 数量或单用户并发判断。已有每日预算及幂等、扣费和退款规则继续生效。

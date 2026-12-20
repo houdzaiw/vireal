@@ -203,6 +203,8 @@ def public_effect_variant_available(
     effect: AppEffect, category: AppEffectCategory, variant: AppEffectVariant
 ) -> bool:
     """Hide records that the generation endpoint would reject after publication."""
+    if variant.provider == "fal" and not settings.FAL_ENABLED:
+        return False
     if not creative_launch_variant_available(
         category,
         input_image_count=effect.input_image_count,

@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -23,6 +24,7 @@ from app.models import (
     AppVideoTask,
     AppVideoTaskWebhookEvent,
 )
+from app.services.fal_video import FAL_TURBO_MODEL, FalAPIError
 from app.services.replicate_video import (
     SEEDANCE_LITE_I2V_MODEL,
     ReplicateAPIError,
@@ -30,6 +32,7 @@ from app.services.replicate_video import (
 )
 from app.services.storage import ImageStorageError, ReadImage, StoredVideo, VideoStream
 from app.services.video_generation import VideoTaskStatus, VideoTaskSubmission
+from app.services.video_task_reconciliation import reconcile_task
 from app.workers.video_tasks import process_next_video_task
 from tests.utils.app_user import app_authentication_headers
 
@@ -95,6 +98,35 @@ class RaisingProvider(FakeProvider):
     async def submit_reference_to_video(self, **kwargs: Any) -> VideoTaskSubmission:
         self.calls.append(kwargs)
         raise self.error
+
+
+class FakeFalProvider:
+    def __init__(self, error: FalAPIError | None = None) -> None:
+        self.error = error
+        self.calls: list[dict[str, Any]] = []
+        self.closed = False
+
+    async def submit_image_to_video(self, **kwargs: Any) -> VideoTaskSubmission:
+        self.calls.append(kwargs)
+        if self.error is not None:
+            raise self.error
+        return VideoTaskSubmission(REQUEST_ID, VideoTaskStatus.PENDING)
+
+    async def get_task(self, provider_task_id: str) -> Any:
+        from app.services.video_generation import VideoTaskResult
+
+        assert provider_task_id == REQUEST_ID
+        return VideoTaskResult(
+            provider_task_id=REQUEST_ID,
+            status=VideoTaskStatus.SUCCEEDED,
+            output_url="https://v3.fal.media/files/a/pet.mp4",
+        )
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+REQUEST_ID = "764cabcf-b745-4b3e-ae38-1200304cf45b"
 
 
 class FakeVideoStorage:
@@ -199,6 +231,7 @@ def _publish_effect(
     model: str,
     duration_seconds: int,
     coin_cost: int,
+    provider: str = "replicate",
 ) -> dict[str, Any]:
     update = client.put(
         f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
@@ -225,13 +258,14 @@ def _publish_effect(
         json={
             "duration_seconds": duration_seconds,
             "coin_cost": coin_cost,
-            "provider": "replicate",
+            "provider": provider,
             "model": model,
-            "model_type": "reference-to-video",
+            "model_type": "image-to-video" if provider == "fal" else "reference-to-video",
             "prompt": "Create a safe natural cinematic moment.",
             "negative_prompt": (
                 None
-                if model in {"bytedance/seedance-2.0", SEEDANCE_LITE_I2V_MODEL}
+                if provider == "fal"
+                or model in {"bytedance/seedance-2.0", SEEDANCE_LITE_I2V_MODEL}
                 else "blur, distortion"
             ),
             "prompt_version": "test-v1",
@@ -239,7 +273,7 @@ def _publish_effect(
             "is_enabled": True,
         },
     )
-    assert variant.status_code == 200
+    assert variant.status_code == 200, variant.json()
     published = client.post(
         f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
         headers=admin_headers,
@@ -655,6 +689,163 @@ def test_seedance_lite_catalog_effect_submits_one_paid_image_task(
     assert provider.calls[0]["reference_image_urls"] == [upload["url"]]
     assert provider.calls[0]["duration"] == 5
     assert provider.calls[0]["negative_prompt"] is None
+
+
+def test_fal_pet_effect_submits_once_and_reconciles_by_queue_id(
+    client: TestClient,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    superuser_token_headers: dict[str, str],
+) -> None:
+    from app.services import video_task_reconciliation as reconciliation_module
+
+    provider = FakeFalProvider()
+    monkeypatch.setattr(settings, "FAL_ENABLED", True)
+    monkeypatch.setattr(settings, "FAL_POC_MAX_SUBMISSIONS", 2)
+    monkeypatch.setattr(settings, "REPLICATE_ENABLED", False)
+    monkeypatch.setattr(settings, "LOCAL_DEMO_ENABLED", False)
+    monkeypatch.setattr(app_video_tasks_module, "get_fal_video_client", lambda: provider)
+    monkeypatch.setattr(reconciliation_module, "get_fal_video_client", lambda: provider)
+    category = client.post(
+        f"{settings.API_V1_STR}/admin/app/effect-categories",
+        headers=superuser_token_headers,
+        json={
+            "slug": f"pet-task-{uuid.uuid4().hex[:8]}",
+            "name_zh": "宠物任务测试",
+            "name_en": "PET TASK TEST",
+            "tones": ["#123456", "#345678", "#abcdef"],
+            "sort_order": 999,
+            "is_enabled": True,
+        },
+    ).json()
+    effect = client.get(
+        f"{settings.API_V1_STR}/admin/app/effects",
+        params={"category_id": category["id"]},
+        headers=superuser_token_headers,
+    ).json()["data"][0]
+    configured = _publish_effect(
+        client=client,
+        admin_headers=superuser_token_headers,
+        effect=effect,
+        input_image_count=1,
+        model=FAL_TURBO_MODEL,
+        duration_seconds=5,
+        coin_cost=4,
+        provider="fal",
+    )
+    headers, login = app_authentication_headers(client=client)
+    _grant_coins(
+        client=client,
+        admin_headers=superuser_token_headers,
+        app_user_id=str(login["app_user"]["id"]),
+        amount=4,
+    )
+    upload = _upload_image(client, headers)
+    body = {
+        "effect_id": configured["effect"]["id"],
+        "variant_id": configured["variant"]["id"],
+        "upload_ids": [upload["id"]],
+    }
+    task_headers = {**headers, "Idempotency-Key": "fal-pet-queue-once"}
+    accepted = client.post(
+        f"{settings.API_V1_STR}/app/video-tasks",
+        headers=task_headers,
+        json=body,
+    )
+    assert accepted.status_code == 202
+    assert accepted.json()["execution_type"] == "minimax"
+    assert accepted.json()["balance"] == 0
+    task_id = uuid.UUID(accepted.json()["id"])
+    task = db.get(AppVideoTask, task_id)
+    assert task is not None and task.provider == "fal"
+    assert task.provider_task_id == REQUEST_ID
+    assert provider.calls == [
+        {"image_url": upload["url"], "prompt": "Create a safe natural cinematic moment.", "duration": 5}
+    ]
+    duplicate = client.post(
+        f"{settings.API_V1_STR}/app/video-tasks",
+        headers=task_headers,
+        json=body,
+    )
+    assert duplicate.status_code == 202
+    assert duplicate.json()["id"] == accepted.json()["id"]
+    assert len(provider.calls) == 1
+    asyncio.run(reconcile_task(session=db, task_id=task_id))
+    db.commit()
+    db.refresh(task)
+    assert task.status == "saving"
+    assert task.provider_output_url == "https://v3.fal.media/files/a/pet.mp4"
+
+
+def test_fal_ambiguous_submit_remains_unknown_without_refund_or_resubmit(
+    client: TestClient,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    superuser_token_headers: dict[str, str],
+) -> None:
+    provider = FakeFalProvider(FalAPIError("response lost", ambiguous=True))
+    monkeypatch.setattr(settings, "FAL_ENABLED", True)
+    monkeypatch.setattr(settings, "REPLICATE_ENABLED", False)
+    monkeypatch.setattr(settings, "LOCAL_DEMO_ENABLED", False)
+    monkeypatch.setattr(app_video_tasks_module, "get_fal_video_client", lambda: provider)
+    category = client.post(
+        f"{settings.API_V1_STR}/admin/app/effect-categories",
+        headers=superuser_token_headers,
+        json={
+            "slug": f"pet-unknown-{uuid.uuid4().hex[:8]}",
+            "name_zh": "宠物未知任务",
+            "name_en": "PET UNKNOWN TASK",
+            "tones": ["#123456", "#345678", "#abcdef"],
+            "sort_order": 999,
+            "is_enabled": True,
+        },
+    ).json()
+    effect = client.get(
+        f"{settings.API_V1_STR}/admin/app/effects",
+        params={"category_id": category["id"]},
+        headers=superuser_token_headers,
+    ).json()["data"][0]
+    configured = _publish_effect(
+        client=client,
+        admin_headers=superuser_token_headers,
+        effect=effect,
+        input_image_count=1,
+        model=FAL_TURBO_MODEL,
+        duration_seconds=5,
+        coin_cost=4,
+        provider="fal",
+    )
+    headers, login = app_authentication_headers(client=client)
+    _grant_coins(
+        client=client,
+        admin_headers=superuser_token_headers,
+        app_user_id=str(login["app_user"]["id"]),
+        amount=4,
+    )
+    upload = _upload_image(client, headers)
+    body = {
+        "effect_id": configured["effect"]["id"],
+        "variant_id": configured["variant"]["id"],
+        "upload_ids": [upload["id"]],
+    }
+    task_headers = {**headers, "Idempotency-Key": "fal-pet-ambiguous-once"}
+    accepted = client.post(
+        f"{settings.API_V1_STR}/app/video-tasks",
+        headers=task_headers,
+        json=body,
+    )
+    assert accepted.status_code == 202
+    task = db.get(AppVideoTask, uuid.UUID(accepted.json()["id"]))
+    assert task is not None and task.status == "submission_unknown"
+    assert task.provider_task_id is None
+    assert accepted.json()["balance"] == 0
+    duplicate = client.post(
+        f"{settings.API_V1_STR}/app/video-tasks",
+        headers=task_headers,
+        json=body,
+    )
+    assert duplicate.status_code == 202
+    assert len(provider.calls) == 1
 
 
 def test_mocked_upload_prediction_webhook_worker_and_playback_flow(

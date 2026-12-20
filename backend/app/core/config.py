@@ -95,6 +95,11 @@ class Settings(BaseSettings):
     REPLICATE_REQUEST_TIMEOUT_SECONDS: float = 30.0
     REPLICATE_WEBHOOK_TOLERANCE_SECONDS: int = 5 * 60
     REPLICATE_POC_MAX_SUBMISSIONS: int = 0
+    # Reviewed single-image pet candidate; credentials never reach the client.
+    FAL_ENABLED: bool = False
+    FAL_API_KEY: str | None = None
+    FAL_REQUEST_TIMEOUT_SECONDS: float = 30.0
+    FAL_POC_MAX_SUBMISSIONS: int = 0
     APP_USER_DAILY_REAL_SUBMISSIONS: int = 5
     APP_USER_MAX_CONCURRENT_VIDEO_TASKS: int = 1
     # Site-wide real generation admission, independent of per-user/day quotas.
@@ -278,6 +283,24 @@ class Settings(BaseSettings):
             raise ValueError("REPLICATE_POC_MAX_SUBMISSIONS must not be negative")
         if self.REPLICATE_WEBHOOK_TOLERANCE_SECONDS < 1:
             raise ValueError("REPLICATE_WEBHOOK_TOLERANCE_SECONDS must be positive")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_fal_configuration(self) -> Self:
+        if self.FAL_POC_MAX_SUBMISSIONS < 0:
+            raise ValueError("FAL_POC_MAX_SUBMISSIONS must not be negative")
+        if self.FAL_REQUEST_TIMEOUT_SECONDS <= 0:
+            raise ValueError("FAL_REQUEST_TIMEOUT_SECONDS must be positive")
+        if not self.FAL_ENABLED:
+            return self
+        if self.FAL_POC_MAX_SUBMISSIONS == 0:
+            raise ValueError("fal video generation requires a finite submission cap")
+        if not self.FAL_API_KEY:
+            raise ValueError("fal video generation requires FAL_API_KEY")
+        if self.APP_IMAGE_STORAGE_BACKEND != "r2":
+            raise ValueError("fal video generation requires Cloudflare R2")
+        if self.R2_REPLICATE_URL_EXPIRE_SECONDS < 900:
+            raise ValueError("fal video generation requires a 15-minute image URL")
         return self
 
     @model_validator(mode="after")

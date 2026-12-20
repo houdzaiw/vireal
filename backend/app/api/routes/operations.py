@@ -208,7 +208,7 @@ def record_observation(
 ) -> dict[str, bool]:
     window = locked_window(session)
     if (
-        body.source not in SOURCES
+        body.source not in SOURCES | {"fal"}
         or not window.starts_at
         <= body.observed_at
         <= utc_now()
