@@ -136,6 +136,12 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
             "APP_ACCOUNT_DELETION_DAYS": "APP_ACCOUNT_DELETION_DAYS: int | None = Field(default=None, ge=1)",
             "APP_ACCOUNT_DELETION_RETENTION_NOTICE": "APP_ACCOUNT_DELETION_RETENTION_NOTICE: str | None = None",
         }
+        fal_fields = {
+            "FAL_ENABLED": "FAL_ENABLED: bool = False",
+            "FAL_API_KEY": "FAL_API_KEY: str | None = None",
+            "FAL_REQUEST_TIMEOUT_SECONDS": "FAL_REQUEST_TIMEOUT_SECONDS: float = 30.0",
+            "FAL_POC_MAX_SUBMISSIONS": "FAL_POC_MAX_SUBMISSIONS: int = 0",
+        }
         self.assertLessEqual(
             pool_fields.keys(),
             {
@@ -177,6 +183,12 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                         ast.dump(ast.parse(deletion_fields[node.target.id]).body[0]),
                     )
                     return None
+                if isinstance(node.target, ast.Name) and node.target.id in fal_fields:
+                    checker.assertEqual(
+                        ast.dump(node),
+                        ast.dump(ast.parse(fal_fields[node.target.id]).body[0]),
+                    )
+                    return None
                 if isinstance(node.target, ast.Name) and node.target.id in {
                     "APP_PILOT_ENABLED",
                     "APP_PILOT_INVITED_EMAILS",
@@ -196,6 +208,17 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 return node
 
             def visit_FunctionDef(self, node):
+                if node.name == "_validate_fal_configuration":
+                    guard = ast.unparse(node)
+                    for required in (
+                        "self.FAL_ENABLED",
+                        "self.FAL_API_KEY",
+                        "self.FAL_POC_MAX_SUBMISSIONS == 0",
+                        "self.APP_IMAGE_STORAGE_BACKEND != 'r2'",
+                        "self.R2_REPLICATE_URL_EXPIRE_SECONDS < 900",
+                    ):
+                        checker.assertIn(required, guard)
+                    return None
                 if node.name == "_validate_account_deletion_intake":
                     policy = ast.unparse(node)
                     checker.assertIn("self.APP_PUBLIC_REGISTRATION_ENABLED", policy)
@@ -733,6 +756,15 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                 "backend/app/models_operations.py",
                 "backend/app/alembic/versions/d6e7f8a9b0c1_add_operational_budget.py",
                 "backend/app/services/operational_budget.py",
+                # Default-off Fal pet candidate with a finite submission cap;
+                # isolated tests cover its fixed queue contract and failures.
+                "backend/app/services/fal_video.py",
+                "backend/isolated_tests/test_fal_video.py",
+                "backend/app/services/video_task_reconciliation.py",
+                "deploy/railway-variables.example",
+                # Portrait delivery preserves the complete foreground and strips
+                # provider audio before the reviewed AIGC labeling step.
+                "backend/isolated_tests/test_portrait_video_output.py",
                 "backend/app/services/operational_alerts.py",
                 "backend/app/services/paypal_replacement.py",
                 "backend/app/workers/video_tasks.py",

@@ -139,7 +139,8 @@ class FalVideoClient:
                 "fal queue submission failed",
                 status_code=response.status_code,
                 request_id=returned_id,
-                ambiguous=response.status_code >= 500 or payload.get("request_id") is not None,
+                ambiguous=response.status_code >= 500
+                or payload.get("request_id") is not None,
             )
         try:
             request_id = _request_id(payload.get("request_id"))

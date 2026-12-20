@@ -260,7 +260,9 @@ def _publish_effect(
             "coin_cost": coin_cost,
             "provider": provider,
             "model": model,
-            "model_type": "image-to-video" if provider == "fal" else "reference-to-video",
+            "model_type": "image-to-video"
+            if provider == "fal"
+            else "reference-to-video",
             "prompt": "Create a safe natural cinematic moment.",
             "negative_prompt": (
                 None
@@ -704,7 +706,9 @@ def test_fal_pet_effect_submits_once_and_reconciles_by_queue_id(
     monkeypatch.setattr(settings, "FAL_POC_MAX_SUBMISSIONS", 2)
     monkeypatch.setattr(settings, "REPLICATE_ENABLED", False)
     monkeypatch.setattr(settings, "LOCAL_DEMO_ENABLED", False)
-    monkeypatch.setattr(app_video_tasks_module, "get_fal_video_client", lambda: provider)
+    monkeypatch.setattr(
+        app_video_tasks_module, "get_fal_video_client", lambda: provider
+    )
     monkeypatch.setattr(reconciliation_module, "get_fal_video_client", lambda: provider)
     category = client.post(
         f"{settings.API_V1_STR}/admin/app/effect-categories",
@@ -760,7 +764,11 @@ def test_fal_pet_effect_submits_once_and_reconciles_by_queue_id(
     assert task is not None and task.provider == "fal"
     assert task.provider_task_id == REQUEST_ID
     assert provider.calls == [
-        {"image_url": upload["url"], "prompt": "Create a safe natural cinematic moment.", "duration": 5}
+        {
+            "image_url": upload["url"],
+            "prompt": "Create a safe natural cinematic moment.",
+            "duration": 5,
+        }
     ]
     duplicate = client.post(
         f"{settings.API_V1_STR}/app/video-tasks",
@@ -816,7 +824,9 @@ def test_fal_ambiguous_submit_remains_unknown_without_refund_or_resubmit(
     monkeypatch.setattr(settings, "FAL_ENABLED", True)
     monkeypatch.setattr(settings, "REPLICATE_ENABLED", False)
     monkeypatch.setattr(settings, "LOCAL_DEMO_ENABLED", False)
-    monkeypatch.setattr(app_video_tasks_module, "get_fal_video_client", lambda: provider)
+    monkeypatch.setattr(
+        app_video_tasks_module, "get_fal_video_client", lambda: provider
+    )
     category = client.post(
         f"{settings.API_V1_STR}/admin/app/effect-categories",
         headers=superuser_token_headers,

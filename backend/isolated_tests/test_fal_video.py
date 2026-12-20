@@ -200,7 +200,9 @@ def test_fal_missing_submit_id_is_ambiguous_and_never_safe_to_resubmit() -> None
             )
         ) as http:
             with pytest.raises(FalAPIError) as caught:
-                await FalVideoClient(api_key="test", http_client=http).submit_image_to_video(
+                await FalVideoClient(
+                    api_key="test", http_client=http
+                ).submit_image_to_video(
                     image_url="https://images.example.com/cat.jpg",
                     prompt="One cat blinks.",
                     duration=5,

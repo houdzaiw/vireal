@@ -352,7 +352,9 @@ async def create_video_task(
 ) -> AppVideoTaskPublic:
     require_generation_access(request, session, current_app_user, verify_profile=True)
     if not (
-        settings.REPLICATE_ENABLED or settings.FAL_ENABLED or settings.LOCAL_DEMO_ENABLED
+        settings.REPLICATE_ENABLED
+        or settings.FAL_ENABLED
+        or settings.LOCAL_DEMO_ENABLED
     ):
         raise HTTPException(status_code=503, detail="Video integration is disabled")
     idempotency_key = idempotency_key.strip()
@@ -499,7 +501,7 @@ async def create_video_task(
                 or_(
                     col(AppVideoTask.real_submission_counted_at).is_not(None),
                     col(AppVideoTask.status) == "submission_unknown",
-                )
+                ),
             )
         ).one()
 
@@ -519,10 +521,7 @@ async def create_video_task(
         >= settings.APP_GLOBAL_DAILY_REAL_SUBMISSIONS
     ):
         fallback_reason = "global_daily_quota"
-    elif (
-        provider_submission_limit > 0
-        and attempted_count >= provider_submission_limit
-    ):
+    elif provider_submission_limit > 0 and attempted_count >= provider_submission_limit:
         fallback_reason = "poc_submission_limit"
     elif active_count >= settings.APP_USER_MAX_CONCURRENT_VIDEO_TASKS:
         fallback_reason = "user_concurrent_quota"
@@ -656,9 +655,7 @@ async def create_video_task(
         task = _lock_video_task(session, task.id)
         if task.status == "submitting":
             task.status = "submission_unknown"
-            task.error = (
-                "Provider submission result is unknown; it will not be retried"
-            )
+            task.error = "Provider submission result is unknown; it will not be retried"
     except ReplicateAPIError as exc:
         task = _lock_video_task(session, task.id)
         if task.status == "submitting":
@@ -701,7 +698,11 @@ async def create_video_task(
                     task.status = "failed"
                     task.error = str(exc)
                     task.completed_at = datetime.now(UTC)
-    except (ReplicateConfigurationError, FalConfigurationError, ImageStorageError) as exc:
+    except (
+        ReplicateConfigurationError,
+        FalConfigurationError,
+        ImageStorageError,
+    ) as exc:
         task = _lock_video_task(session, task.id)
         if task.status == "submitting" and settings.LOCAL_DEMO_ENABLED:
             _route_to_local_demo(
