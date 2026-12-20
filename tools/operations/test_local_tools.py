@@ -71,7 +71,10 @@ class Tools(unittest.TestCase):
         target = patch.object(
             backup,
             "PRODUCTION_TARGET_SHA256",
-            backup.sha(json.dumps(SYNTHETIC_TARGET, sort_keys=True).encode()),
+            {
+                mode: backup.sha(json.dumps(SYNTHETIC_TARGET, sort_keys=True).encode())
+                for mode in backup.PROFILE_HEADS
+            },
         )
         target.start()
         self.addCleanup(target.stop)
@@ -306,6 +309,11 @@ class ResourceProfileTests(unittest.TestCase):
             {"app_resource_policy", "app_resource_attempt", "app_media_read_grant"},
         )
         self.assertEqual(backup.PROFILE_HEADS["candidate-33"][1:], ("e7f8a9b0c1d2", 33))
+        self.assertEqual(
+            backup.profile_extra_tables("candidate-35"),
+            (*additions, "app_video_task_report", "app_account_deletion_request"),
+        )
+        self.assertEqual(backup.PROFILE_HEADS["candidate-35"][1:], ("9d2e4f6a8b0c", 35))
 
     def test_unknown_profile_is_not_an_escape_hatch(self):
         with self.assertRaises(ValueError):
@@ -830,10 +838,72 @@ except ValueError:print('REFUSE')
                 with self.assertRaises(ValueError):
                     backup.execute(self.grant | changed, self.profile)
                 engine.assert_not_called()
+        # Changing only the mode cannot make an old grant use managed transport.
         with self.assertRaises(ValueError):
             backup.capacity_admission(
                 self.grant, self.profile | {"security_mode": "neon-managed"}, self.now
             )
+
+    def test_candidate_35_managed_admission_needs_pinned_current_evidence(self):
+        target_hash = backup.sha(json.dumps(SYNTHETIC_TARGET, sort_keys=True).encode())
+        with patch.object(
+            backup,
+            "PRODUCTION_TARGET_SHA256",
+            backup.PRODUCTION_TARGET_SHA256 | {"candidate-35": target_hash},
+        ):
+            self.profile.update(
+                mode="candidate-35",
+                security_mode="neon-managed",
+                migration_head="9d2e4f6a8b0c",
+                table_count=35,
+            )
+            self.profile_sha = backup.sha(
+                json.dumps(self.profile, sort_keys=True).encode()
+            )
+            self.policy["profile_sha256"] = self.profile_sha
+            self.evidence["policy_sha256"] = capacity.digest(self.policy)
+            self.grant.update(
+                profile_sha256=self.profile_sha,
+                security_mode="neon-managed",
+                starts_at=self.now.isoformat(),
+            )
+            snapshot = {
+                "schema": 1,
+                "target": SYNTHETIC_TARGET,
+                "vendor_control_acceptance": "accepted-managed-trust-boundary",
+                "known_public_exclusions": [],
+                "independently_verified_internal_hops": False,
+                "project_specific_confirmation": "not_obtained",
+                "reviewed_at": self.now.isoformat(),
+                "sources": {},
+            }
+            for name, url in backup.VENDOR_SOURCES.items():
+                source = Path(self.tmp.name) / name
+                source.write_text("synthetic provider statement")
+                snapshot["sources"][name] = {
+                    "url": url,
+                    "retrieved_at": self.now.isoformat(),
+                    "sha256": backup.sha(source.read_bytes()),
+                }
+            evidence_path = Path(self.tmp.name) / "vendor-evidence.json"
+            evidence_path.write_text(json.dumps(snapshot))
+            self.grant.update(
+                vendor_evidence_path=str(evidence_path),
+                vendor_evidence_sha256=backup.sha(evidence_path.read_bytes()),
+            )
+            backup.capacity_admission(self.grant, self.profile, self.now)
+            with self.assertRaises(ValueError):
+                backup.capacity_admission(
+                    self.grant | {"vendor_evidence_sha256": "0" * 64},
+                    self.profile,
+                    self.now,
+                )
+            with self.assertRaises(ValueError):
+                backup.capacity_admission(
+                    self.grant,
+                    self.profile | {"mode": "production-26"},
+                    self.now,
+                )
 
     def fake_execute(
         self,

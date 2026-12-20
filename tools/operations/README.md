@@ -6,7 +6,7 @@ These are local preparation, not authorization to run against a provider. There 
 
 `backup_once.py` reuses the pinned R3 engine, sealed crypto, strict target parser, hardened terminal reader and bounded child-process runner in the existing owner workspace. The R3 files/receipts are never edited or consumed. These owner tools deliberately depend on `/Users/huili/project/new-chat/output`; they are not Railway or CI deployment executors.
 
-Each separately authorized run needs a new twelve-hex run ID, an at-most-30-minute grant, exact tool/profile SHA-256, current deployment metadata review and one profile: production-26 (`6d3804e2`, `c5d6e7f8a9b0`) or candidate-30 (accepted base `cb40c1c`, `d6e7f8a9b0c1`, plus exact new local source-file hashes). Future post-migration grants must bind the eventual CI-approved commit; `cb40c1c` is an ancestry marker, not a claim that the uncommitted local changes have shipped.
+Each separately authorized run needs a new twelve-hex run ID, an at-most-30-minute grant, exact tool/profile SHA-256, current deployment metadata review and an explicit supported profile (26, 30, 33 or 35 tables). The accepted base commit is an ancestry marker; a future post-migration grant must separately bind the actual deployed source files, target, schema and approved capacity.
 
 Opening sequence 0 runs once immediately. Later sequence N is due at the actual opening snapshot + N×45 minutes; input opens four minutes early and the snapshot must occur less than two minutes late. Grants pin the prior receipt bytes and matching profile/sequence; upload confirmation must arrive before the actual previous snapshot reaches 60 minutes. Validity is snapshot+60 minutes, never upload+60 minutes. A fresh opening backup is required after changing profiles. Closing and pre-maintenance backups use independently authorized opening-style runs; they do not reset the existing business budget or operating evidence.
 
@@ -49,9 +49,18 @@ The new `backup_once.py` entry additionally requires `capacity_schema=1`, the
 exact `capacity_helper_sha256`, `capacity_policy`, `capacity_evidence`, an
 explicit boolean `initialize_capacity_ledger`, and `capture_id`,
 `capacity_stream`, `capture_kind`. Existing grants cannot run this modified
-entry. The new entry retains the requested `native-postgres-tls` backend gate;
-the existing managed-mode readers/tests remain intact, but they do not enable
-this path. No grant, operating policy or real evidence is supplied here.
+entry. The managed Neon path requires a fresh reviewed vendor snapshot,
+exact target/profile binding, strict verified client TLS and a raw backend
+observation. It records vendor trust rather than claiming independently
+verified internal transport. No grant, operating policy or real evidence is
+supplied here.
+
+The `candidate-35` profile binds migration head `9d2e4f6a8b0c`, exactly 35
+tables, ancestry marker `e756c2a`, and the current Launch target with the
+existing owner role. It adds only the report and account deletion request
+tables to `candidate-33`. Its target hash cannot be used by the old Free
+profiles or a future restricted backup login without a reviewed change. This
+is source readiness, not a production backup or proven continuous capacity.
 
 The candidate limits are **4 MiB for the entire final ciphertext envelope**
 and **4 KiB for its public sidecar**. A reviewed policy may choose smaller

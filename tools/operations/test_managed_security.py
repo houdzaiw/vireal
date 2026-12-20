@@ -23,7 +23,10 @@ class ManagedSecurity(unittest.TestCase):
         target = patch.object(
             backup,
             "PRODUCTION_TARGET_SHA256",
-            backup.sha(json.dumps(TARGET, sort_keys=True).encode()),
+            {
+                mode: backup.sha(json.dumps(TARGET, sort_keys=True).encode())
+                for mode in backup.PROFILE_HEADS
+            },
         )
         target.start()
         self.addCleanup(target.stop)
@@ -32,6 +35,7 @@ class ManagedSecurity(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.now = datetime(2026, 11, 12, 6, tzinfo=UTC)
         self.profile = {
+            "mode": "production-26",
             "security_mode": "neon-managed",
             "target": copy.deepcopy(TARGET),
         }
@@ -71,7 +75,9 @@ class ManagedSecurity(unittest.TestCase):
 
     def test_valid_policy_does_not_claim_internal_measurement(self):
         self.assertEqual(self.check()["security_mode"], "neon-managed")
-        out = backup.backend_tls(fake_db(), security_mode="neon-managed", target=TARGET)
+        out = backup.backend_tls(
+            fake_db(), security_mode="neon-managed", target=TARGET, mode="production-26"
+        )
         self.assertEqual(out["pg_stat_ssl"], {"ssl": False, "version": None})
         self.assertEqual(
             out["internal_path_assurance"],
@@ -96,7 +102,12 @@ class ManagedSecurity(unittest.TestCase):
             cases.append(fake_db(params={key: value}))
         for db in cases:
             with self.assertRaises(ValueError):
-                backup.backend_tls(db, security_mode="neon-managed", target=TARGET)
+                backup.backend_tls(
+                    db,
+                    security_mode="neon-managed",
+                    target=TARGET,
+                    mode="production-26",
+                )
 
     def test_wrong_live_host_database_or_role_stops(self):
         for key in ("host", "database", "role"):
@@ -109,6 +120,7 @@ class ManagedSecurity(unittest.TestCase):
                     fake_db(target=target),
                     security_mode="neon-managed",
                     target=TARGET,
+                    mode="production-26",
                 )
         with self.assertRaises(ValueError):
             backup.backend_tls(fake_db(), security_mode="neon-managed")
@@ -194,6 +206,7 @@ class ManagedSecurity(unittest.TestCase):
                     fake_db(backend=row),
                     security_mode="neon-managed",
                     target=TARGET,
+                    mode="production-26",
                 )
 
     def test_positive_obsolete_backend_tls_observation_requires_review(self):
@@ -202,6 +215,7 @@ class ManagedSecurity(unittest.TestCase):
                 fake_db(backend=(True, "TLSv1.1")),
                 security_mode="neon-managed",
                 target=TARGET,
+                mode="production-26",
             )
 
 

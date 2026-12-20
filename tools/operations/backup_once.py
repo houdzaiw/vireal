@@ -19,6 +19,7 @@ PROFILE_HEADS = {
     "production-26": ("6d3804e2c7cf6b8b1ad74091dde8ebaf9fc659c2", "c5d6e7f8a9b0", 26),
     "candidate-30": ("cb40c1c38c1ab4e9ea60063e8916dda083575417", "d6e7f8a9b0c1", 30),
     "candidate-33": ("d0728f31eac325430e0107c44aad5fae1f3151a9", "e7f8a9b0c1d2", 33),
+    "candidate-35": ("e756c2a1580fa68213cbcb148b508bda8a83d1d8", "9d2e4f6a8b0c", 35),
 }
 EXTRA_TABLES = (
     "app_budget_window",
@@ -34,11 +35,19 @@ RESOURCE_TABLES = (
     "app_media_read_grant",
 )
 
+RELEASE_TABLES = (
+    "app_video_task_report",
+    "app_account_deletion_request",
+)
+
 SECURITY_MODES = ("native-postgres-tls", "neon-managed")
 # Exact reviewed target is in the private profile, not public source.
-PRODUCTION_TARGET_SHA256 = (
-    "6527b3fd0c4d6ae12f8d7c03f2e69509158837b80202252a2d9df7b1da4c1713"
-)
+PRODUCTION_TARGET_SHA256 = {
+    "production-26": "6527b3fd0c4d6ae12f8d7c03f2e69509158837b80202252a2d9df7b1da4c1713",
+    "candidate-30": "6527b3fd0c4d6ae12f8d7c03f2e69509158837b80202252a2d9df7b1da4c1713",
+    "candidate-33": "6527b3fd0c4d6ae12f8d7c03f2e69509158837b80202252a2d9df7b1da4c1713",
+    "candidate-35": "cf4568857095f6f39869a5c9b300cfedf871e6add20843fa46a6640fed52121c",
+}
 VENDOR_SOURCES = {
     "security.html": "https://neon.com/security",
     "connect-securely.html": "https://neon.com/docs/connect/connect-securely",
@@ -57,12 +66,14 @@ def unique_json(raw):
     return json.loads(raw, object_pairs_hook=pairs)
 
 
-def production_target(target):
+def production_target(target, mode=None):
     return (
         type(target) is dict
         and set(target) == {"project", "host", "database", "role", "plan", "region"}
         and all(type(value) is str for value in target.values())
-        and sha(json.dumps(target, sort_keys=True).encode()) == PRODUCTION_TARGET_SHA256
+        and mode in PRODUCTION_TARGET_SHA256
+        and sha(json.dumps(target, sort_keys=True).encode())
+        == PRODUCTION_TARGET_SHA256[mode]
     )
 
 
@@ -75,7 +86,7 @@ def security_policy(grant, profile, at):
     mode = profile.get("security_mode")
     need(mode in SECURITY_MODES and grant.get("security_mode") == mode, "SECURITY_MODE")
     need(
-        production_target(profile.get("target"))
+        production_target(profile.get("target"), profile.get("mode"))
         and grant.get("target") == profile["target"],
         "SECURITY_TARGET",
     )
@@ -143,7 +154,9 @@ def profile_extra_tables(mode):
         return ()
     if mode == "candidate-30":
         return EXTRA_TABLES
-    return (*EXTRA_TABLES, *RESOURCE_TABLES)
+    if mode == "candidate-33":
+        return (*EXTRA_TABLES, *RESOURCE_TABLES)
+    return (*EXTRA_TABLES, *RESOURCE_TABLES, *RELEASE_TABLES)
 
 
 def need(value, code):
@@ -200,10 +213,10 @@ def negotiated_tls_protocol(pgconn):
     return protocol
 
 
-def backend_tls(db, *, security_mode="native-postgres-tls", target=None):
+def backend_tls(db, *, security_mode="native-postgres-tls", target=None, mode=None):
     need(security_mode in SECURITY_MODES, "SECURITY_MODE")
     if security_mode == "neon-managed":
-        need(production_target(target), "SECURITY_TARGET")
+        need(production_target(target, mode), "SECURITY_TARGET")
     need(db.pgconn.ssl_in_use, "CLIENT_TLS")
     protocol = negotiated_tls_protocol(db.pgconn)
     need(
@@ -280,7 +293,7 @@ BUDGET_INDEX = "CREATE UNIQUE INDEX uq_budget_current ON public.app_budget_windo
 
 def hazard_sql(module):
     sql = module.HAZARD_SQL
-    if len(module.C.TABLES) in (30, 33):
+    if len(module.C.TABLES) in (30, 33, 35):
         exact = (
             "c.relname='app_budget_window' AND i.relname='uq_budget_current' AND x.indisunique AND pg_catalog.pg_get_expr(x.indpred,x.indrelid)='is_current' AND pg_catalog.pg_get_indexdef(i.oid)='"
             + BUDGET_INDEX
@@ -322,7 +335,7 @@ def comparison(module, db, check):
         and all(tuple(r[1:]) == ("r", "p", False, False) for r in schema["relations"]),
         "TABLE_INVENTORY",
     )
-    if len(module.C.TABLES) in (30, 33):
+    if len(module.C.TABLES) in (30, 33, 35):
         need(
             [
                 r
@@ -441,10 +454,11 @@ def capacity_admission(grant, profile, at):
     spec = importlib.util.spec_from_file_location("_backup_capacity", path)
     capacity = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(capacity)
-    # The current authorization retains the original backend-TLS requirement.
-    # Existing mode readers remain available; this new executable path cannot
-    # substitute managed evidence for the required backend TLS observation.
-    need(profile.get("security_mode") == "native-postgres-tls", "BACKEND_TLS")
+    # Managed mode requires the same fresh reviewed provider evidence as the
+    # grant check; client TLS and target checks remain independent.
+    need(profile.get("security_mode") in SECURITY_MODES, "SECURITY_MODE")
+    if profile["security_mode"] == "neon-managed":
+        security_policy(grant, profile, at)
     policy, evidence = grant.get("capacity_policy"), grant.get("capacity_evidence")
     capacity.validate(
         policy,
@@ -614,7 +628,10 @@ def execute_reserved(
         capacity_admission(grant, profile, datetime.now(UTC))
         observation.update(
             backend_tls(
-                db, security_mode=profile["security_mode"], target=profile["target"]
+                db,
+                security_mode=profile["security_mode"],
+                target=profile["target"],
+                mode=profile["mode"],
             )
         )
         return original(m, db, check, email)
