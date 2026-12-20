@@ -35,6 +35,15 @@ GeneratedVideoLabeler = Callable[[Path, Path, uuid.UUID, int], None]
 AI_LABEL_IMAGE = (
     Path(__file__).resolve().parents[1] / "assets" / "ai_generated_label.png"
 )
+PORTRAIT_COMPOSITE_FILTER = (
+    "[0:v]split=2[background_source][foreground_source];"
+    "[background_source]scale=720:1280:force_original_aspect_ratio=increase,"
+    "crop=720:1280,boxblur=20:1[background];"
+    "[foreground_source]scale=720:1280:force_original_aspect_ratio=decrease"
+    "[foreground];"
+    "[background][foreground]overlay=(W-w)/2:(H-h)/2:shortest=1,"
+    "fps=25,format=yuv420p[base]"
+)
 
 
 class VideoOutputError(RuntimeError):
@@ -197,18 +206,16 @@ def render_local_demo(source: Path, output: Path, duration: int) -> None:
 
 
 def normalize_provider_video(source: Path, output: Path, duration: int) -> None:
-    video_filter = (
-        "scale=720:1280:force_original_aspect_ratio=increase,"
-        "crop=720:1280,fps=25,format=yuv420p"
-    )
     _run_ffmpeg(
         [
             settings.LOCAL_DEMO_FFMPEG_PATH,
             "-y",
             "-i",
             str(source),
-            "-vf",
-            video_filter,
+            "-filter_complex",
+            PORTRAIT_COMPOSITE_FILTER,
+            "-map",
+            "[base]",
             "-t",
             str(duration),
             "-an",
@@ -262,8 +269,7 @@ def label_generated_video(
             "-i",
             str(AI_LABEL_IMAGE),
             "-filter_complex",
-            "[0:v]scale=720:1280:force_original_aspect_ratio=increase,"
-            "crop=720:1280,fps=25,format=yuv420p[base];"
+            PORTRAIT_COMPOSITE_FILTER + ";"
             "[base][1:v]overlay=x=W-w-20:y=20:enable='lt(t,3)':"
             "format=auto,format=yuv420p[v]",
             "-map",
