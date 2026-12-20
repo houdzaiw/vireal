@@ -17,7 +17,7 @@
 
   function route() {
     const [name, query = ""] = (location.hash.slice(1) || "home").split("?")
-    return { name: ["concept", "terms", "privacy", "acceptable-use"].includes(name) ? name : "home", params: new URLSearchParams(query) }
+    return { name: ["concept", "terms", "privacy", "acceptable-use", "refunds"].includes(name) ? name : "home", params: new URLSearchParams(query) }
   }
 
   function navigate(name, params = {}) {
@@ -30,7 +30,7 @@
   }
 
   function footer() {
-    return `<footer class="creative-preview-footer"><span>Vireal · 创意短动画预览</span><nav aria-label="预览信息"><a href="#terms">预览说明</a><a href="#privacy">隐私与数据</a><a href="#acceptable-use">可接受使用规则</a><a href="mailto:${support}">联系邮箱</a></nav></footer>`
+    return `<footer class="creative-preview-footer"><span>Vireal · 创意短动画预览</span><nav aria-label="预览信息"><a href="#terms">预览说明</a><a href="#privacy">隐私与数据</a><a href="#acceptable-use">可接受使用规则</a><a href="#refunds">付款与退款说明</a><a href="mailto:${support}">联系邮箱</a></nav></footer>`
   }
 
   function shell(content) {
@@ -55,13 +55,15 @@
   }
 
   function legalPage(kind) {
-    const heading = kind === "terms" ? "预览说明与使用规则" : kind === "privacy" ? "隐私与数据" : "可接受使用规则"
+    const heading = kind === "terms" ? "预览说明与使用规则" : kind === "privacy" ? "隐私与数据" : kind === "refunds" ? "付款与退款说明" : "可接受使用规则"
     const copy = kind === "terms"
       ? "本页面由李启辉（Vireal）提供，展示原创角色、宠物趣事和物品脑洞三个创作方向。主题页里的插画动效是界面示意，不是 AI 生成视频；宠物页另有一段真实 AI 模型内部试片，使用 CC0 原图，仍在质量验收中，不代表普遍效果。当前不提供账户注册、照片上传、视频生成或付款；演示内容不是可购买或可交付的商品。真实创作服务开放时将另行公布适用的功能、条款和价格。"
       : kind === "privacy"
         ? "本预览页面不要求注册，不提供照片上传、视频生成或付款，也不会向身份或支付服务发出请求。访问页面时，网站托管服务会处理提供页面所需的网络请求。如果你主动发邮件反馈，我们会使用邮件地址和内容回复并处理反馈。请勿在反馈邮件中发送敏感照片、证件或银行卡信息；如需查询或删除已发送的个人信息，请通过同一邮箱联系我们。真实创作服务开放前将更新适用的隐私说明。"
-        : "本预览目前不接受用户素材或生成请求。未来如开放宠物照片动画，仅允许上传自己拍摄或已获授权的猫狗照片；不得提交真人肖像、未成年人形象、未经授权的角色或品牌素材，也不得用于色情或性暗示、暴力伤害、欺骗、骚扰、侵犯隐私、侵权或其他违法有害内容。我们会拒绝不符合规则的素材或请求；实际开放范围、审核与申诉流程将在正式服务启用前公布。"
-    shell(`<section class="page screen-page creative-preview-legal">${header()}<h1 class="screen-title">${heading}</h1><div class="profile-card"><p class="screen-copy">${copy}</p><p class="screen-copy">联系邮箱：<a href="mailto:${support}">${support}</a></p><p class="screen-copy">更新日期：${kind === "acceptable-use" ? "2026-12-20" : "2026-12-19"}</p></div><button class="secondary-button" data-route="home">返回预览首页</button>${footer()}</section>`)
+        : kind === "refunds"
+          ? "本预览目前不收款，没有可购买的宠物视频商品或新订单，因此不会产生新的付款或退款。已有 Vireal 历史订单、金币余额或退款问题，请通过下方邮箱提供订单号申请人工核查；不要重复支付待确认的订单，也请勿在邮件中发送银行卡资料。未来如开放付费服务，会在购买前公布实际价格、交付内容、失败处理和适用的退款规则，保留法律赋予的权利。"
+          : "本预览目前不接受用户素材或生成请求。未来如开放宠物照片动画，仅允许上传自己拍摄或已获授权的猫狗照片；不得提交真人肖像、未成年人形象、未经授权的角色或品牌素材，也不得用于色情或性暗示、暴力伤害、欺骗、骚扰、侵犯隐私、侵权或其他违法有害内容。我们会拒绝不符合规则的素材或请求；实际开放范围、审核与申诉流程将在正式服务启用前公布。"
+    shell(`<section class="page screen-page creative-preview-legal">${header()}<h1 class="screen-title">${heading}</h1><div class="profile-card"><p class="screen-copy">${copy}</p><p class="screen-copy">联系邮箱：<a href="mailto:${support}">${support}</a></p><p class="screen-copy">更新日期：${["acceptable-use", "refunds"].includes(kind) ? "2026-12-20" : "2026-12-19"}</p></div><button class="secondary-button" data-route="home">返回预览首页</button>${footer()}</section>`)
   }
 
   function render() {
@@ -72,7 +74,7 @@
     requestedActionFocus = null
     const headingWasFocused = document.activeElement && app.contains(document.activeElement) && document.activeElement.matches("h1")
     if (current.name === "concept") conceptPage(current.params)
-    else if (["terms", "privacy", "acceptable-use"].includes(current.name)) legalPage(current.name)
+    else if (["terms", "privacy", "acceptable-use", "refunds"].includes(current.name)) legalPage(current.name)
     else homePage()
     const routeChanged = page !== renderedPage
     renderedPage = page

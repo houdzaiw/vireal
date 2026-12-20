@@ -19,6 +19,9 @@ test("static creative preview exposes only three concepts without backend reques
   await page.getByRole("navigation", { name: "预览信息" }).getByRole("link", { name: "可接受使用规则" }).click()
   await expect(page.getByRole("heading", { name: "可接受使用规则" })).toBeFocused()
   await expect(page.locator("#app")).toContainText("不得用于色情或性暗示")
+  await page.getByRole("navigation", { name: "预览信息" }).getByRole("link", { name: "付款与退款说明" }).click()
+  await expect(page.getByRole("heading", { name: "付款与退款说明" })).toBeFocused()
+  await expect(page.locator("#app")).toContainText("本预览目前不收款")
   await page.getByRole("button", { name: "返回预览首页" }).click()
 
   await page.locator('[data-concept="pet"]').click()
@@ -54,6 +57,8 @@ test("static creative preview exposes only three concepts without backend reques
   await expect(page.getByRole("heading", { name: "隐私与数据" })).toBeVisible()
   await page.goto("/#acceptable-use")
   await expect(page.getByRole("heading", { name: "可接受使用规则" })).toBeVisible()
+  await page.goto("/#refunds")
+  await expect(page.getByRole("heading", { name: "付款与退款说明" })).toBeVisible()
   await expect(page.getByRole("link", { name: "联系邮箱" })).toHaveAttribute("href", "mailto:li522903183@gmail.com")
   expect(apiRequests).toEqual([])
 })
@@ -66,6 +71,7 @@ test("creative preview remains readable and touchable at phone width", async ({ 
     ["concept?theme=pet", [".concept-back", ".concept-action", ".creative-preview-footer a"]],
     ["privacy", [".creative-preview-footer a"]],
     ["acceptable-use", [".creative-preview-footer a"]],
+    ["refunds", [".creative-preview-footer a"]],
   ] as const) {
     await page.goto(`/#${route}`)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
