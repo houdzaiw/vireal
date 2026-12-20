@@ -258,6 +258,23 @@ test("refund help follows the live recharge gate instead of advertising old pric
   await expect(page.getByText("$5.99", { exact: false })).toHaveCount(0)
 })
 
+test("closed public home exposes payment and refund guidance without sign-in", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockPublicApi(page)
+  await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ json: {
+    region_allowed: false, registration_enabled: false, recharge_enabled: false,
+    uploads_enabled: false, generation_enabled: false, products: [],
+  } }))
+  await page.goto("/#home")
+  const serviceInfo = page.getByRole("navigation", { name: "服务信息" })
+  await expect(serviceInfo.getByRole("link", { name: "付款与退款说明" })).toBeVisible()
+  await serviceInfo.getByRole("link", { name: "付款与退款说明" }).click()
+  await expect(page).toHaveURL(/#refunds$/)
+  await expect(page.getByRole("heading", { name: /付款与退款说明|Payment & refunds/ })).toBeVisible()
+  await expect(page.getByText("2026-12-20")).toBeVisible()
+  await expectNoHorizontalOverflow(page)
+})
+
 test("signed-in account opens the full privacy notice", async ({ page }) => {
   await mockSignedInApi(page)
   await page.goto("/#account")

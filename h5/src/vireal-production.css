@@ -92,7 +92,7 @@ button.status-chip { border:0;cursor:pointer; }
 .pet-trial-media figcaption { margin-top: 7px; color: #e2e4ec; font-size: 12px; text-align: center; }
 .pet-trial .pet-trial-source { margin: 12px 0 0; font-size: 12px; }
 .pet-trial-source a { color: #d6caff; text-decoration: underline; text-underline-offset: 3px; }
-.concept-card:focus-visible, .concept-action:focus-visible, .concept-back:focus-visible, .creative-preview-footer a:focus-visible { outline: 2px solid #d6caff; outline-offset: 3px; }
+.concept-card:focus-visible, .concept-action:focus-visible, .concept-back:focus-visible, .creative-preview-footer a:focus-visible, .site-info-footer a:focus-visible { outline: 2px solid #d6caff; outline-offset: 3px; }
 .concept-section h2 { margin: 0 0 17px; font-size: 17px; }
 .concept-steps { display: grid; gap: 15px; margin: 0; padding: 0; list-style: none; }
 .concept-steps li { display: flex; gap: 13px; }
@@ -103,9 +103,9 @@ button.status-chip { border:0;cursor:pointer; }
 .concept-guard strong { color: #d7d2ff; font-size: 14px; }
 .concept-guard p { margin: 8px 0 0; color: #c2ccd5; font-size: 12px; line-height: 1.7; }
 .concept-return { width: 100%; }
-.creative-preview-footer { margin: 24px 0 0; padding: 20px 0 max(24px, env(safe-area-inset-bottom)); border-top: 1px solid rgba(255,255,255,.12); color: #b8c6d2; font-size: 12px; line-height: 1.6; text-align: center; }
-.creative-preview-footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin-top: 9px; }
-.creative-preview-footer a { display: inline-flex; min-height: 44px; align-items: center; color: #d2e6f3; text-decoration: underline; text-underline-offset: 3px; }
+.creative-preview-footer, .site-info-footer { margin: 24px 0 0; padding: 20px 0 max(24px, env(safe-area-inset-bottom)); border-top: 1px solid rgba(255,255,255,.12); color: #b8c6d2; font-size: 12px; line-height: 1.6; text-align: center; }
+.creative-preview-footer nav, .site-info-footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin-top: 9px; }
+.creative-preview-footer a, .site-info-footer a { display: inline-flex; min-height: 44px; align-items: center; color: #d2e6f3; text-decoration: underline; text-underline-offset: 3px; }
 .creative-preview-legal .profile-card { margin: 18px 0; }
 .creative-preview-legal .screen-copy { font-size: 14px; line-height: 1.8; }
 @keyframes concept-wave { 50% { transform: rotate(-24deg); } }
