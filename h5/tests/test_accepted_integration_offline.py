@@ -190,6 +190,7 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                     "OPS_ALERT_FROM",
                     "OPS_EMAIL_QUOTA_VERIFIED_UNTIL",
                     "OPS_MONITOR_READ_TOKEN",
+                    "APP_PUBLIC_MARKET_COUNTRIES",
                 }:
                     return None
                 return node
@@ -203,12 +204,21 @@ class AcceptedIntegrationOfflineTests(unittest.TestCase):
                         "self.APP_ACCOUNT_DELETION_RETENTION_NOTICE", policy
                     )
                     return None
-                if node.name in {"_validate_pilot_emails", "pilot_configuration_safe"}:
+                if node.name in {
+                    "_validate_pilot_emails",
+                    "pilot_configuration_safe",
+                    "_validate_public_market_countries",
+                    "public_market_restrictions_required",
+                }:
                     return None
                 return self.generic_visit(node)
 
             def visit_If(self, node):
                 test = ast.unparse(node.test)
+                if "self.public_market_restrictions_required()" in test:
+                    checker.assertIn("APP_PUBLIC_MARKET_COUNTRIES", test)
+                    checker.assertIn("approved buyer countries", ast.unparse(node))
+                    return None
                 if (
                     "Hosted generation requires an explicit nonempty launch catalogue"
                     in ast.unparse(node)
