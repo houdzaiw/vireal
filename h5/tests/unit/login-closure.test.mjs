@@ -806,6 +806,22 @@ test("server-authorized one-time generation retains its narrow variant and expir
   await r.visit("#generate?video=dance-1"); await r.time.tick(3600100)
   assert.equal(r.generationAllowed(), false); assert.doesNotMatch(r.html, /type="file"|data-generate\b/)
 })
+test("staging one-time generation presents only the server-pinned pet variant", async () => {
+  const pet = { ...dance, slug: "pet-motion-1", variants: [{ id: "pet-5", coin_cost: 4, duration_seconds: 5 }] }
+  const petCatalog = { categories: [{ ...catalog.categories[0], slug: "pet", effects: [pet, dance] }] }
+  const r = runtime({ hash: "#generate?video=pet-motion-1", search: "?generation_acceptance=1",
+    config: { ...genConfig(), generation_acceptance_effect_slug: "pet-motion-1", generation_acceptance_coin_cost: 4 },
+    effectCatalog: petCatalog, sdk: signedInSDK() })
+  await r.settle()
+  assert.equal(r.generationAllowed(), true)
+  assert.equal(r.selectedVariant(pet).coin_cost, 4)
+  assert.match(r.html, /data-variant="pet-5"/)
+  await r.visit("#generate?video=dance-1")
+  assert.equal(r.generationAllowed(), false)
+  assert.match(r.html, /仅宠物动作 5 秒可验收/)
+  assert.doesNotMatch(r.html, /type="file"|data-generate\b/)
+  assertNoBusiness(r)
+})
 for (const [name, override] of [
   ["expired", { generation_acceptance_expires_at: new Date(Date.now() - 1000).toISOString() }],
   ["far-future-invalid-window", { generation_acceptance_expires_at: "2099-01-01T00:00:00Z" }],

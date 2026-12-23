@@ -145,6 +145,9 @@ class Settings(BaseSettings):
     APP_GENERATION_ACCEPTANCE_SUBJECT: str | None = None
     APP_GENERATION_ACCEPTANCE_USER_ID: uuid.UUID | None = None
     APP_GENERATION_ACCEPTANCE_EXPIRES_AT: AwareDatetime | None = None
+    # Staging Fal qualification only; production retains its fixed beneficiary.
+    APP_GENERATION_ACCEPTANCE_EMAIL: EmailStr | None = None
+    APP_GENERATION_ACCEPTANCE_EFFECT_SLUG: str | None = None
     # A new deployment exposes no effects until a reviewed launch list is set.
     APP_LAUNCH_EFFECT_SLUGS: list[str] = []
     # Emergency pause affects new submissions, not provider queries/callbacks.
@@ -361,9 +364,9 @@ class Settings(BaseSettings):
             and not self.generation_acceptance_configuration_safe()
         ):
             raise ValueError(
-                "Generation acceptance requires production Clerk, an exact existing "
-                "user/subject, signed CN context, an aware expiry within 2 hours, "
-                "a bounded real provider budget and all public/other acceptance gates closed"
+                "Generation acceptance requires an exact existing Clerk identity, "
+                "signed CN context, an aware expiry within 2 hours, a bounded real "
+                "provider budget and all public/other acceptance gates closed"
             )
         if self.APP_CONTROLLED_CN_ACCOUNT_SETUP_ENABLED and (
             self.ENVIRONMENT != "production"
@@ -667,9 +670,41 @@ class Settings(BaseSettings):
         """Also used at request time; expired mode must boot but cannot submit."""
         subject = self.APP_GENERATION_ACCEPTANCE_SUBJECT
         expires = self.APP_GENERATION_ACCEPTANCE_EXPIRES_AT
+        staging_fal = bool(
+            self.ENVIRONMENT == "staging"
+            and str(self.CLERK_ISSUER_URL).rstrip("/")
+            == STAGING_LOGIN_ACCEPTANCE_ISSUER
+            and str(self.CLERK_JWKS_URL)
+            == STAGING_LOGIN_ACCEPTANCE_ISSUER + "/.well-known/jwks.json"
+            and STAGING_LOGIN_ACCEPTANCE_ORIGIN
+            in {str(origin).rstrip("/") for origin in self.CLERK_AUTHORIZED_PARTIES}
+            and self.APP_GENERATION_ACCEPTANCE_EMAIL
+            and str(self.APP_GENERATION_ACCEPTANCE_EMAIL).isascii()
+            and self.APP_GENERATION_ACCEPTANCE_EFFECT_SLUG
+            and re.fullmatch(
+                r"pet-[a-z0-9-]+", self.APP_GENERATION_ACCEPTANCE_EFFECT_SLUG
+            )
+            and self.APP_LAUNCH_EFFECT_SLUGS
+            == [self.APP_GENERATION_ACCEPTANCE_EFFECT_SLUG]
+            and self.APP_BUDGET_GUARD_ENABLED
+            and self.FAL_ENABLED
+            and self.FAL_API_KEY
+            and self.FAL_POC_MAX_SUBMISSIONS == 1
+            and self.APP_IMAGE_STORAGE_BACKEND == "r2"
+            and self.R2_REPLICATE_URL_EXPIRE_SECONDS >= 900
+            and not self.REPLICATE_ENABLED
+            and not self.APP_STAGING_LOGIN_ACCEPTANCE_ENABLED
+        )
+        production_wan = bool(
+            self.ENVIRONMENT == "production"
+            and self.APP_GENERATION_ACCEPTANCE_EMAIL is None
+            and self.APP_GENERATION_ACCEPTANCE_EFFECT_SLUG is None
+            and self.REPLICATE_ENABLED
+            and 1 <= self.REPLICATE_POC_MAX_SUBMISSIONS <= 2
+        )
         return bool(
             not self.APP_PILOT_ENABLED
-            and self.ENVIRONMENT == "production"
+            and (staging_fal or production_wan)
             and self.APP_AUTH_MODE == "clerk"
             and self.CLERK_ISSUER_URL
             and subject
@@ -681,8 +716,6 @@ class Settings(BaseSettings):
             and self.APP_REGION_ENFORCEMENT_ENABLED
             and self.APP_EDGE_SIGNING_SECRET
             and len(self.APP_EDGE_SIGNING_SECRET) >= 32
-            and self.REPLICATE_ENABLED
-            and 1 <= self.REPLICATE_POC_MAX_SUBMISSIONS <= 2
             and self.APP_USER_DAILY_REAL_SUBMISSIONS == 5
             and self.APP_USER_MAX_CONCURRENT_VIDEO_TASKS == 1
             and self.APP_GLOBAL_DAILY_REAL_SUBMISSIONS == 30

@@ -153,6 +153,18 @@ def payment_config(
         "pilot_access_allowed": pilot_member is not None,
         "global_concurrent_limit": settings.APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS,
         "generation_acceptance_mode": generation_mode,
+        "generation_acceptance_effect_slug": (
+            settings.APP_GENERATION_ACCEPTANCE_EFFECT_SLUG
+            if settings.ENVIRONMENT == "staging"
+            else "dance-1"
+        )
+        if generation_acceptance_mode_safe()
+        else None,
+        "generation_acceptance_coin_cost": (
+            4 if settings.ENVIRONMENT == "staging" else 28
+        )
+        if generation_acceptance_mode_safe()
+        else None,
         "generation_acceptance_sign_in_enabled": generation_acceptance_mode_safe()
         and edge_country(request) == "CN",
         "generation_acceptance_read_allowed": generation_user is not None,

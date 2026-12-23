@@ -377,6 +377,7 @@ async def create_video_task(
 
     effect: AppEffect | None = None
     variant: AppEffectVariant | None = None
+    category: AppEffectCategory | None = None
     if body.effect_id is not None and body.variant_id is not None:
         effect = session.get(AppEffect, body.effect_id)
         variant = session.get(AppEffectVariant, body.variant_id)
@@ -457,7 +458,7 @@ async def create_video_task(
         )
         configured_coin_cost = 0
 
-    require_acceptance_variant(effect, variant)
+    require_acceptance_variant(effect, variant, category)
     uploads = _get_owned_uploads(
         session=session,
         current_app_user=current_app_user,
@@ -480,7 +481,7 @@ async def create_video_task(
     now = datetime.now(UTC)
     lock_commercial_user(session, current_app_user)
     require_new_generation(request, session, current_app_user)
-    require_acceptance_variant(effect, variant)
+    require_acceptance_variant(effect, variant, category)
     user_count, wan_count, active_count, _resets_at = quota_counts(
         session=session,
         app_user_id=current_app_user.id,

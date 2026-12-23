@@ -754,14 +754,21 @@
   function allEffects() { return categories().flatMap((category) => category.effects) }
   function effectBySlug(slug) { return allEffects().find((effect) => effect.slug === slug) }
   function categoryFor(effect) { return categories().find((category) => category.id === effect?.category_id) }
+  function acceptanceEffectSlug() { return state.commerce?.generation_acceptance_effect_slug || "dance-1" }
+  function acceptanceCoinCost() { return state.commerce?.generation_acceptance_coin_cost ?? 28 }
   function selectedVariant(effect) {
-    if (generationAcceptanceRestricted()) return effect?.slug === "dance-1" && effect.input_image_count === 1
-      ? effect.variants.find(item => item.duration_seconds === 5 && item.coin_cost === 28) : null
+    if (generationAcceptanceRestricted()) return effect?.slug === acceptanceEffectSlug() && effect.input_image_count === 1
+      ? effect.variants.find(item => item.duration_seconds === 5 && item.coin_cost === acceptanceCoinCost()) : null
     return effect?.variants.find((variant) => variant.id === state.selectedVariants[effect.id]) || effect?.variants.find((variant) => variant.is_default) || effect?.variants[0]
   }
 
   function internalAcceptanceNotice() {
-    if (generationAcceptanceRestricted()) return `<p class="screen-copy" data-generation-acceptance>${paymentText("一次性内部生成验收：仅指定账号、单人舞蹈 5 秒、28 金币。公众注册和充值关闭；必须另获模型费用授权后才可点击生成。失败或超时不重开名额。", "One-time internal generation check: selected account, dance-1, 5 seconds, 28 credits. Public signup and recharge stay closed. Obtain separate model-cost authorization before submitting. Failure or timeout does not reset the slot.")}</p>`
+    if (generationAcceptanceRestricted()) {
+      const pet = acceptanceEffectSlug().startsWith("pet-")
+      const subjectZh = pet ? "宠物动作" : "单人舞蹈"
+      const subjectEn = pet ? "pet motion" : "dance-1"
+      return `<p class="screen-copy" data-generation-acceptance>${paymentText(`一次性内部生成验收：仅指定账号、${subjectZh} 5 秒、${acceptanceCoinCost()} 金币。公众注册和充值关闭；仅在已授权模型费用范围内提交。失败或超时不重开名额。`, `One-time internal generation check: selected account, ${subjectEn}, 5 seconds, ${acceptanceCoinCost()} credits. Public signup and recharge stay closed. Submit only within the authorized model budget. Failure or timeout does not reset the slot.`)}</p>`
+    }
     return state.internalGenerationAllowed ? `<p class="screen-copy" data-internal-acceptance>${paymentText("仅限本账号内部验收，不代表 Live 收款通过。充值未开放，余额、费用和生成限额照常校验；请勿在未获费用授权时提交生成。", "Internal acceptance for this account only, not Live payment verification. Recharge remains closed; normal credit, cost and quota checks apply. Do not generate without cost authorization.")}</p>` : ""
   }
 
@@ -881,7 +888,8 @@
       return shell(`<section class="page screen-page">${header()}<h1>${paymentText("一次性生成验收暂不可提交", "One-time generation unavailable")}</h1><p>${paymentText("未获授权、窗口已到期或名额已使用。只可查询已有任务，不会重新生成。", "Not authorized, expired or already used. Existing tasks remain readable; no resubmission.")}</p>${taskId ? `<button class="primary-button" data-open-task="${esc(taskId)}">${paymentText("查看已有任务", "View existing task")}</button>` : ""}</section>`, "")
     }
     if (generationAcceptanceRestricted() && !selectedVariant(effectBySlug(params.get("video")) || allEffects()[0])) {
-      return shell(`<section class="page screen-page">${header()}<h1>${paymentText("仅单人舞蹈 5 秒可验收", "Only dance-1 / 5 seconds is permitted")}</h1><button data-effect="dance-1" class="primary-button">${paymentText("前往验收效果", "Open acceptance effect")}</button></section>`)
+      const pet = acceptanceEffectSlug().startsWith("pet-")
+      return shell(`<section class="page screen-page">${header()}<h1>${pet ? paymentText("仅宠物动作 5 秒可验收", "Only pet motion / 5 seconds is permitted") : paymentText("仅单人舞蹈 5 秒可验收", "Only dance-1 / 5 seconds is permitted")}</h1><button data-effect="${esc(acceptanceEffectSlug())}" class="primary-button">${paymentText("前往验收效果", "Open acceptance effect")}</button></section>`)
     }
     if (!uploadsAllowed() || !generationAllowed()) {
       return shell(`<section class="page screen-page page-enter" data-service-closed>${header()}<h1 class="screen-title">${paymentText("创作暂未开放", "Creation unavailable")}</h1><div class="empty-panel"><h2>${paymentText("目前仅开放流程预览", "Creative preview only")}</h2><p>${paymentText("暂不接收照片、生成任务或付款。", "Uploads, generation and payments are unavailable.")}</p>${state.commerceStatus === "loading" ? `<p role="status">${paymentText("正在确认服务状态…", "Checking availability…")}</p>` : ""}<button class="secondary-button" data-refresh-availability>${paymentText("重新查询服务状态", "Check availability again")}</button></div><button class="primary-button" data-route="home">${paymentText("查看创作预告", "Explore creative previews")}</button></section>`, "")
