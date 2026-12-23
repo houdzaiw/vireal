@@ -670,6 +670,8 @@ class Settings(BaseSettings):
         """Also used at request time; expired mode must boot but cannot submit."""
         subject = self.APP_GENERATION_ACCEPTANCE_SUBJECT
         expires = self.APP_GENERATION_ACCEPTANCE_EXPIRES_AT
+        # One Fal submission bounds this staging model check independently of
+        # the production operational budget window.
         staging_fal = bool(
             self.ENVIRONMENT == "staging"
             and str(self.CLERK_ISSUER_URL).rstrip("/")
@@ -686,7 +688,6 @@ class Settings(BaseSettings):
             )
             and self.APP_LAUNCH_EFFECT_SLUGS
             == [self.APP_GENERATION_ACCEPTANCE_EFFECT_SLUG]
-            and self.APP_BUDGET_GUARD_ENABLED
             and self.FAL_ENABLED
             and self.FAL_API_KEY
             and self.FAL_POC_MAX_SUBMISSIONS == 1
