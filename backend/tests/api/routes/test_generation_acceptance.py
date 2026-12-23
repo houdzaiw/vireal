@@ -692,6 +692,7 @@ def test_staging_fal_acceptance_requires_exact_bounded_configuration():
         {"CLERK_AUTHORIZED_PARTIES": ["https://other.example.test"]},
         {"FAL_ENABLED": False},
         {"FAL_POC_MAX_SUBMISSIONS": 2},
+        {"R2_REPLICATE_URL_EXPIRE_SECONDS": 3600},
         {"APP_VIDEO_SUBMISSIONS_ENABLED": True},
         {"APP_PUBLIC_REGISTRATION_ENABLED": True},
         {"APP_STAGING_LOGIN_ACCEPTANCE_ENABLED": True},

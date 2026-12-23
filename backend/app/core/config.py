@@ -304,6 +304,13 @@ class Settings(BaseSettings):
             raise ValueError("fal video generation requires Cloudflare R2")
         if self.R2_REPLICATE_URL_EXPIRE_SECONDS < 900:
             raise ValueError("fal video generation requires a 15-minute image URL")
+        if (
+            self.ENVIRONMENT != "local"
+            and self.R2_REPLICATE_URL_EXPIRE_SECONDS > 1800
+        ):
+            raise ValueError(
+                "fal image URL lifetime must fit the 30-minute metered media grant"
+            )
         return self
 
     @model_validator(mode="after")
@@ -692,7 +699,7 @@ class Settings(BaseSettings):
             and self.FAL_API_KEY
             and self.FAL_POC_MAX_SUBMISSIONS == 1
             and self.APP_IMAGE_STORAGE_BACKEND == "r2"
-            and self.R2_REPLICATE_URL_EXPIRE_SECONDS >= 900
+            and 900 <= self.R2_REPLICATE_URL_EXPIRE_SECONDS <= 1800
             and not self.REPLICATE_ENABLED
             and not self.APP_STAGING_LOGIN_ACCEPTANCE_ENABLED
         )
