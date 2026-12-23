@@ -29,10 +29,12 @@ export const Route = createFileRoute("/_layout/effects")({
   head: () => ({ meta: [{ title: "Effects - Vireal Admin" }] }),
 })
 
+const falModel = "minimax/h3-max-turbo/image-to-video"
 const models = [
   "minimax/video-01",
   "wan-video/wan-2.7-r2v",
   "bytedance/seedance-2.0",
+  falModel,
 ] as const
 
 const defaultVariant: AdminVariantInput = {
@@ -111,7 +113,16 @@ function VariantEditor({
           <select
             className="h-9 w-full rounded-md border bg-background px-3 text-sm"
             value={value.model}
-            onChange={(e) => set("model", e.target.value)}
+            onChange={(e) => {
+              const model = e.target.value
+              setValue((current) => ({
+                ...current,
+                model,
+                provider: model === falModel ? "fal" : "replicate",
+                negative_prompt:
+                  model === falModel ? null : current.negative_prompt,
+              }))
+            }}
           >
             {models.map((model) => (
               <option key={model}>{model}</option>
