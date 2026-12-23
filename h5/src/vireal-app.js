@@ -25,7 +25,7 @@
   function generationAcceptanceAllowed() {
     const remaining = Date.parse(state.commerce?.generation_acceptance_expires_at) - Date.now()
     return Boolean(state.appUser && state.commerce?.generation_acceptance_mode === true
-      && state.commerce.generation_acceptance_allowed === true && state.commerce.country === "CN"
+      && state.commerce.generation_acceptance_allowed === true
       && remaining > 0 && remaining <= 2 * 3600 * 1000)
   }
   const signupRoutes = ["register", "controlled-register"]

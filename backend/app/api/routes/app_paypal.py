@@ -31,6 +31,7 @@ from app.services.commercial_access import (
     require_region,
 )
 from app.services.generation_acceptance import (
+    generation_acceptance_country_allowed,
     generation_acceptance_mode_safe,
     generation_acceptance_task,
     generation_acceptance_user,
@@ -166,7 +167,7 @@ def payment_config(
         if generation_acceptance_mode_safe()
         else None,
         "generation_acceptance_sign_in_enabled": generation_acceptance_mode_safe()
-        and edge_country(request) == "CN",
+        and generation_acceptance_country_allowed(request),
         "generation_acceptance_read_allowed": generation_user is not None,
         "generation_acceptance_allowed": bool(
             generation_user

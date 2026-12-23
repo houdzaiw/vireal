@@ -707,8 +707,9 @@ def test_staging_fal_acceptance_rejects_widened_configuration(overrides):
         staging_fal_settings(**overrides)
 
 
+@pytest.mark.parametrize("country", ["CN", "US", "HK"])
 def test_staging_fal_acceptance_is_limited_to_existing_verified_session(
-    client, db, monkeypatch, request
+    client, db, monkeypatch, request, country
 ):
     clerk, sign_in_headers, user, identity = request.getfixturevalue("staging_fixture")
     assert client.post(AUTH, headers=sign_in_headers).status_code == 200
@@ -736,7 +737,7 @@ def test_staging_fal_acceptance_is_limited_to_existing_verified_session(
     monkeypatch.setattr(access, "get_clerk_auth_service", lambda: clerk)
     proof_headers = {
         "Authorization": "Bearer synthetic-offline-token",
-        **signed_headers(CONFIG, "GET", "CN"),
+        **signed_headers(CONFIG, "GET", country),
     }
     allowed = client.get(CONFIG, headers=proof_headers)
     assert allowed.status_code == 200
@@ -746,6 +747,16 @@ def test_staging_fal_acceptance_is_limited_to_existing_verified_session(
     assert allowed.json()["generation_acceptance_coin_cost"] == 4
     assert not allowed.json()["registration_enabled"]
     assert not allowed.json()["recharge_enabled"]
+    denied_country = client.get(
+        CONFIG,
+        headers={
+            "Authorization": "Bearer synthetic-offline-token",
+            **signed_headers(CONFIG, "GET", "XX"),
+        },
+    )
+    assert not denied_country.json()["generation_acceptance_sign_in_enabled"]
+    assert not denied_country.json()["generation_acceptance_read_allowed"]
+    assert not denied_country.json()["generation_acceptance_allowed"]
     monkeypatch.setattr(settings, "APP_GENERATION_ACCEPTANCE_USER_ID", uuid.uuid4())
     denied = client.get(CONFIG, headers=proof_headers)
     assert not denied.json()["generation_acceptance_read_allowed"]

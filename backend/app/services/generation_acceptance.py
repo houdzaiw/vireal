@@ -48,6 +48,18 @@ def generation_acceptance_window_open() -> bool:
     )
 
 
+def generation_acceptance_country_allowed(request: Request) -> bool:
+    from app.services.commercial_access import edge_country
+
+    country = edge_country(request)
+    # Staging accepts every signed, identified country for the selected test
+    # account. The separate production acceptance keeps its existing scope.
+    return bool(
+        country
+        and (country == "CN" or (settings.ENVIRONMENT == "staging" and country != "XX"))
+    )
+
+
 def generation_acceptance_user(
     request: Request,
     session: Session,
@@ -56,9 +68,9 @@ def generation_acceptance_user(
     verify_profile: bool = False,
 ) -> AppUser | None:
     # Reading an existing task is allowed after expiry, never another submission.
-    from app.services.commercial_access import edge_country
-
-    if not generation_acceptance_mode_safe() or edge_country(request) != "CN":
+    if not generation_acceptance_mode_safe() or not generation_acceptance_country_allowed(
+        request
+    ):
         return None
     claims = claims or getattr(request.state, "clerk_claims", None)
     if claims is None:

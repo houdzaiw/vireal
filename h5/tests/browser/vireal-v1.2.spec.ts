@@ -356,13 +356,20 @@ test("generation acceptance only shows dance 5 seconds, without payment or autom
   expect(mutations).toEqual([])
 })
 
-for (const scenario of ["expired", "other-account", "used-slot", "unavailable-config", "HK"]) {
+test("generation acceptance accepts a server grant from a signed overseas region", async ({ page }) => {
+  await mockGenerationAcceptance(page, { country: "US", region_allowed: true })
+  await page.goto("/?generation_acceptance=1#generate?video=dance-1")
+  await expect(page.locator("input[type=file]")).toHaveCount(1)
+  await expect(page.locator("[data-generation-acceptance]")).toBeVisible()
+})
+
+for (const scenario of ["expired", "other-account", "used-slot", "unavailable-config", "unknown-region"]) {
   test(`generation acceptance fails closed for ${scenario}`, async ({ page }) => {
     await mockGenerationAcceptance(page, {
       ...(scenario === "expired" ? { generation_acceptance_expires_at: new Date(Date.now() - 1000).toISOString() } : {}),
       ...(scenario === "other-account" ? { generation_acceptance_allowed: false, generation_acceptance_read_allowed: false } : {}),
       ...(scenario === "used-slot" ? { generation_acceptance_allowed: false, generation_acceptance_task_id: "existing-acceptance-task" } : {}),
-      ...(scenario === "HK" ? { country: "HK" } : {}),
+      ...(scenario === "unknown-region" ? { country: "XX", generation_acceptance_allowed: false } : {}),
     })
     if (scenario === "unavailable-config") await page.route("https://api.example.com/api/v1/app/paypal/config", route => route.fulfill({ status: 503, json: { detail: "Unavailable" } }))
     await page.goto("/?generation_acceptance=1#generate?video=dance-1")
