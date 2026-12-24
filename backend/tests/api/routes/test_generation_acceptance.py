@@ -670,6 +670,7 @@ def staging_fal_settings(**overrides):
         "R2_ACCESS_KEY_ID": "isolated-key",
         "R2_SECRET_ACCESS_KEY": "isolated-secret",
         "R2_BUCKET_NAME": "isolated-bucket",
+        "R2_REPLICATE_URL_EXPIRE_SECONDS": 1800,
     }
     values.update(overrides)
     return _settings(**values)
