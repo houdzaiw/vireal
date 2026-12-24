@@ -735,6 +735,8 @@ def test_staging_fal_acceptance_is_limited_to_existing_verified_session(
         "FAL_API_KEY",
         "FAL_POC_MAX_SUBMISSIONS",
         "APP_IMAGE_STORAGE_BACKEND",
+        "R2_REPLICATE_URL_EXPIRE_SECONDS",
+        "APP_VIDEO_SUBMISSIONS_ENABLED",
     ):
         monkeypatch.setattr(settings, name, getattr(safe, name))
     monkeypatch.setattr(access, "get_clerk_auth_service", lambda: clerk)
