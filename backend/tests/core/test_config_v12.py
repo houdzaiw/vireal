@@ -246,7 +246,7 @@ def _commerce_settings(**overrides: Any) -> Settings:
         {"APP_EDGE_SIGNING_SECRET": "short"},
         {"APP_PUBLIC_MARKET_COUNTRIES": []},
         {"APP_PUBLIC_MARKET_COUNTRIES": ["US", "US"]},
-        {"APP_PUBLIC_MARKET_COUNTRIES": ["CN"]},
+        {"APP_PUBLIC_MARKET_COUNTRIES": ["XX"]},
         {"APP_PUBLIC_MARKET_COUNTRIES": ["us"]},
         {"PAYPAL_ENABLED": False},
         {"PAYPAL_CLIENT_SECRET": None},
@@ -267,6 +267,9 @@ def test_unsafe_public_commerce_configuration_is_rejected(overrides: Any) -> Non
 
 def test_complete_public_commerce_configuration_and_safe_defaults() -> None:
     assert _commerce_settings().PAYPAL_ENABLED
+    assert _commerce_settings(
+        APP_PUBLIC_MARKET_COUNTRIES=["US", "CN"]
+    ).APP_PUBLIC_MARKET_COUNTRIES == ["US", "CN"]
     defaults = _settings()
     assert not defaults.PAYPAL_ENABLED and not defaults.APP_PUBLIC_REGISTRATION_ENABLED
     assert defaults.APP_PUBLIC_MARKET_COUNTRIES == []

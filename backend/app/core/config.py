@@ -304,10 +304,7 @@ class Settings(BaseSettings):
             raise ValueError("fal video generation requires Cloudflare R2")
         if self.R2_REPLICATE_URL_EXPIRE_SECONDS < 900:
             raise ValueError("fal video generation requires a 15-minute image URL")
-        if (
-            self.ENVIRONMENT != "local"
-            and self.R2_REPLICATE_URL_EXPIRE_SECONDS > 1800
-        ):
+        if self.ENVIRONMENT != "local" and self.R2_REPLICATE_URL_EXPIRE_SECONDS > 1800:
             raise ValueError(
                 "fal image URL lifetime must fit the 30-minute metered media grant"
             )
@@ -560,7 +557,7 @@ class Settings(BaseSettings):
     @classmethod
     def _validate_public_market_countries(cls, values: list[str]) -> list[str]:
         if any(
-            not re.fullmatch(r"[A-Z]{2}", value) or value in {"CN", "XX", "T1"}
+            not re.fullmatch(r"[A-Z]{2}", value) or value in {"XX", "T1"}
             for value in values
         ) or len(set(values)) != len(values):
             raise ValueError(

@@ -646,6 +646,11 @@ def test_public_market_only_accepts_signed_approved_buyer_countries(
             path, headers=signed_headers(path, country=country)
         ).json()["region_allowed"]
     assert not client.get(path, headers={"CF-IPCountry": "US"}).json()["region_allowed"]
+    monkeypatch.setattr(settings, "APP_PUBLIC_MARKET_COUNTRIES", ["US", "CN"])
+    assert client.get(path, headers=signed_headers(path, country="CN")).json()[
+        "region_allowed"
+    ]
+    assert not client.get(path, headers={"CF-IPCountry": "CN"}).json()["region_allowed"]
     monkeypatch.setattr(settings, "APP_PUBLIC_MARKET_COUNTRIES", [])
     assert not client.get(path, headers=signed_headers(path, country="US")).json()[
         "region_allowed"
