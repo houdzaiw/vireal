@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.db import engine, init_db
 from app.main import app
 from app.models import (
+    AppAccountDeletionRequest,
     AppAdminOperationLog,
     AppCoinAccount,
     AppCoinLedger,
@@ -30,6 +31,7 @@ from app.models import (
     AppUserIdentity,
     AppUserSession,
     AppVideoTask,
+    AppVideoTaskReport,
     AppVideoTaskWebhookEvent,
     Item,
     User,
@@ -93,6 +95,7 @@ def db() -> Generator[Session]:
         session.execute(statement)
         statement = delete(AppVideoTaskWebhookEvent)
         session.execute(statement)
+        session.execute(delete(AppVideoTaskReport))
         statement = delete(AppVideoTask)
         session.execute(statement)
         statement = delete(AppEffectVariant)
@@ -112,6 +115,8 @@ def db() -> Generator[Session]:
         statement = delete(AppUserSession)
         session.execute(statement)
         statement = delete(AppUserIdentity)
+        session.execute(statement)
+        statement = delete(AppAccountDeletionRequest)
         session.execute(statement)
         statement = delete(AppUser)
         session.execute(statement)
@@ -138,3 +143,33 @@ def normal_user_token_headers(client: TestClient, db: Session) -> dict[str, str]
     return authentication_token_from_email(
         client=client, email=settings.EMAIL_TEST_USER, db=db
     )
+
+
+@pytest.fixture(autouse=True)
+def synthetic_operational_evidence(
+    db: Session, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> Generator[None]:
+    """Legacy positive-production cases still satisfy the new, real USD gate.
+
+    No gate is patched out. New operational tests explicitly vary these records.
+    All data and clocks belong only to the guarded local test cluster.
+    """
+    from app.services import operational_budget
+    from tests.utils.operations import clear_operations, seed_operations, staffed_now
+
+    now = staffed_now()
+    monkeypatch.setattr(operational_budget, "utc_now", lambda: now)
+    seed_operations(db, now)
+    from tests.utils.resources import SCOPE, clear_resources, seed_resources
+
+    model = (
+        "wan-video/wan-2.7-r2v"
+        if request.path.name == "test_generation_acceptance.py"
+        else "minimax/video-01"
+    )
+    seed_resources(db, model)
+    monkeypatch.setattr(settings, "APP_RESOURCE_SCOPE", SCOPE)
+    yield
+    db.rollback()
+    clear_operations(db)
+    clear_resources(db)

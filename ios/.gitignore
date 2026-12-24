@@ -1,0 +1,9 @@
+Config/Local.xcconfig
+Config/Staging.local.xcconfig
+Config/Production.local.xcconfig
+build/
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+test-results/

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, redirect } from "@tanstack/react-router"
+import { isAxiosError } from "axios"
 import { Archive, ImageUp, Plus, Save, Send, Trash2, Video } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
@@ -29,10 +30,12 @@ export const Route = createFileRoute("/_layout/effects")({
   head: () => ({ meta: [{ title: "Effects - Vireal Admin" }] }),
 })
 
+const falModel = "minimax/h3-max-turbo/image-to-video"
 const models = [
   "minimax/video-01",
   "wan-video/wan-2.7-r2v",
   "bytedance/seedance-2.0",
+  falModel,
 ] as const
 
 const defaultVariant: AdminVariantInput = {
@@ -111,7 +114,16 @@ function VariantEditor({
           <select
             className="h-9 w-full rounded-md border bg-background px-3 text-sm"
             value={value.model}
-            onChange={(e) => set("model", e.target.value)}
+            onChange={(e) => {
+              const model = e.target.value
+              setValue((current) => ({
+                ...current,
+                model,
+                provider: model === falModel ? "fal" : "replicate",
+                negative_prompt:
+                  model === falModel ? null : current.negative_prompt,
+              }))
+            }}
           >
             {models.map((model) => (
               <option key={model}>{model}</option>
@@ -321,8 +333,15 @@ function Effects() {
           : current,
       )
       toast.success("媒体已上传，请保存效果以生效")
-    } catch {
-      toast.error("媒体上传失败，请检查格式和大小")
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined
+      if (status === 503) {
+        toast.error("媒体上传暂停：预发布资源额度尚未配置")
+      } else if (status === 429) {
+        toast.error("媒体上传暂停：预发布资源额度已用尽")
+      } else {
+        toast.error("媒体上传失败，请检查文件格式、大小或服务状态")
+      }
     }
   }
   const set = <K extends keyof AdminEffectInput>(

@@ -134,7 +134,12 @@ def adjust_coin_balance(
     return account, ledger, True
 
 
-def refund_video_task(*, session: Session, task: AppVideoTask) -> bool:
+def refund_video_task(
+    *,
+    session: Session,
+    task: AppVideoTask,
+    reason: str = "生成任务未成功，金币自动退回",
+) -> bool:
     if not task.coin_cost_snapshot or task.coin_refunded_at is not None:
         return False
     _account, _ledger, created = adjust_coin_balance(
@@ -144,7 +149,7 @@ def refund_video_task(*, session: Session, task: AppVideoTask) -> bool:
         entry_type="generation_refund",
         idempotency_key=f"video-task-refund:{task.id}",
         task_id=task.id,
-        reason="生成任务未成功，金币自动退回",
+        reason=reason,
     )
     task.coin_refunded_at = datetime.now(UTC)
     session.add(task)

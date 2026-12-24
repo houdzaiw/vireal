@@ -5,9 +5,10 @@ from datetime import UTC, datetime
 from fastapi import HTTPException, Request
 from sqlmodel import Session, col, select
 
-from app.core.config import settings
+from app.core.config import STAGING_LOGIN_ACCEPTANCE_ORIGIN, settings
 from app.models import (
     AppEffect,
+    AppEffectCategory,
     AppEffectVariant,
     AppUser,
     AppUserIdentity,
@@ -21,9 +22,16 @@ from app.services.clerk_auth import (
     ClerkSessionClaims,
     get_clerk_auth_service,
 )
+from app.services.fal_video import FAL_TURBO_MODEL
 
 GENERATION_ACCEPTANCE_EMAIL = "li522903183@163.com"
 GENERATION_ACCEPTANCE_MODEL = "wan-video/wan-2.7-r2v"
+
+
+def _acceptance_email() -> str:
+    if settings.ENVIRONMENT == "staging":
+        return str(settings.APP_GENERATION_ACCEPTANCE_EMAIL).casefold()
+    return GENERATION_ACCEPTANCE_EMAIL
 
 
 def generation_acceptance_mode_safe() -> bool:
@@ -40,6 +48,18 @@ def generation_acceptance_window_open() -> bool:
     )
 
 
+def generation_acceptance_country_allowed(request: Request) -> bool:
+    from app.services.commercial_access import edge_country
+
+    country = edge_country(request)
+    # Staging accepts every signed, identified country for the selected test
+    # account. The separate production acceptance keeps its existing scope.
+    return bool(
+        country
+        and (country == "CN" or (settings.ENVIRONMENT == "staging" and country != "XX"))
+    )
+
+
 def generation_acceptance_user(
     request: Request,
     session: Session,
@@ -48,9 +68,10 @@ def generation_acceptance_user(
     verify_profile: bool = False,
 ) -> AppUser | None:
     # Reading an existing task is allowed after expiry, never another submission.
-    from app.services.commercial_access import edge_country
-
-    if not generation_acceptance_mode_safe() or edge_country(request) != "CN":
+    if (
+        not generation_acceptance_mode_safe()
+        or not generation_acceptance_country_allowed(request)
+    ):
         return None
     claims = claims or getattr(request.state, "clerk_claims", None)
     if claims is None:
@@ -65,6 +86,10 @@ def generation_acceptance_user(
         not isinstance(claims, ClerkSessionClaims)
         or claims.subject != settings.APP_GENERATION_ACCEPTANCE_SUBJECT
         or claims.issuer.rstrip("/") != str(settings.CLERK_ISSUER_URL).rstrip("/")
+        or (
+            settings.ENVIRONMENT == "staging"
+            and claims.authorized_party != STAGING_LOGIN_ACCEPTANCE_ORIGIN
+        )
     ):
         return None
     identity = session.exec(
@@ -77,7 +102,7 @@ def generation_acceptance_user(
         )
         .execution_options(populate_existing=True)
     ).first()
-    if not identity or identity.primary_email.casefold() != GENERATION_ACCEPTANCE_EMAIL:
+    if not identity or identity.primary_email.casefold() != _acceptance_email():
         return None
     local_session = session.exec(
         select(AppUserSession)
@@ -105,7 +130,7 @@ def generation_acceptance_user(
             return None
         if (
             not profile.email_verified
-            or profile.primary_email.casefold() != GENERATION_ACCEPTANCE_EMAIL
+            or profile.primary_email.casefold() != _acceptance_email()
         ):
             return None
     return user
@@ -125,6 +150,9 @@ def generation_acceptance_task(session: Session, user: AppUser) -> AppVideoTask 
 def require_generation_access(
     request: Request, session: Session, user: AppUser, *, verify_profile: bool = False
 ) -> None:
+    from app.services.pilot_access import require_pilot_commerce
+
+    require_pilot_commerce(request, session, user, verify_profile=verify_profile)
     from app.services.commercial_access import (
         require_generation_region,
         require_new_commerce_user,
@@ -140,7 +168,9 @@ def require_generation_access(
             )
     else:
         require_generation_region(request, session, user)
-        require_new_commerce_user(request)
+        require_new_commerce_user(
+            request, session=session, user=user, verify_profile=verify_profile
+        )
 
 
 def require_new_generation(request: Request, session: Session, user: AppUser) -> None:
@@ -157,12 +187,36 @@ def require_new_generation(request: Request, session: Session, user: AppUser) ->
         raise HTTPException(
             503, "New uploads and video submissions are temporarily paused"
         )
+    from app.services.operational_budget import require_budget
+
+    require_budget(session)
 
 
 def require_acceptance_variant(
-    effect: AppEffect | None, variant: AppEffectVariant | None
+    effect: AppEffect | None,
+    variant: AppEffectVariant | None,
+    category: AppEffectCategory | None = None,
 ) -> None:
-    if settings.APP_GENERATION_ACCEPTANCE_ENABLED and (
+    if not settings.APP_GENERATION_ACCEPTANCE_ENABLED:
+        return
+    if settings.ENVIRONMENT == "staging":
+        if (
+            not effect
+            or not variant
+            or not category
+            or category.slug != "pet"
+            or effect.slug != settings.APP_GENERATION_ACCEPTANCE_EFFECT_SLUG
+            or effect.input_image_count != 1
+            or variant.duration_seconds != 5
+            or variant.coin_cost != 4
+            or variant.provider != "fal"
+            or variant.model != FAL_TURBO_MODEL
+            or variant.prompt_version != "v1"
+        ):
+            raise HTTPException(
+                403, "Staging acceptance permits only the pinned pet Fal variant"
+            )
+    elif (
         not effect
         or not variant
         or effect.slug != "dance-1"

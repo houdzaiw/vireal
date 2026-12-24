@@ -4,11 +4,12 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import or_
+from sqlalchemy import exists, or_
 from sqlmodel import Session, col, func, select
 
 from app.core.security import get_password_hash, verify_password
 from app.models import (
+    AppAccountDeletionRequest,
     AppAdminOperationLog,
     AppConfig,
     AppConfigCreate,
@@ -176,6 +177,7 @@ def list_active_app_contents(
         col(AppContent.deleted_at).is_(None),
         AppUser.status == "active",
         col(AppUser.deleted_at).is_(None),
+        ~exists().where(col(AppAccountDeletionRequest.app_user_id) == col(AppUser.id)),
     )
     count_statement = (
         select(func.count()).select_from(AppContent).join(AppUser).where(*base_filters)
@@ -205,6 +207,9 @@ def get_active_app_content(
             col(AppContent.deleted_at).is_(None),
             AppUser.status == "active",
             col(AppUser.deleted_at).is_(None),
+            ~exists().where(
+                col(AppAccountDeletionRequest.app_user_id) == col(AppUser.id)
+            ),
         )
     )
     return session.exec(statement).first()
@@ -291,6 +296,9 @@ def list_app_generations_for_app(
     filters: list[Any] = [
         AppGeneration.app_user_id == app_user.id,
         col(AppGeneration.deleted_at).is_(None),
+        ~exists().where(
+            col(AppAccountDeletionRequest.app_user_id) == col(AppGeneration.app_user_id)
+        ),
     ]
     if kind:
         filters.append(AppGeneration.kind == kind)
@@ -314,6 +322,9 @@ def get_app_generation_for_app(
         AppGeneration.id == generation_id,
         AppGeneration.app_user_id == app_user.id,
         col(AppGeneration.deleted_at).is_(None),
+        ~exists().where(
+            col(AppAccountDeletionRequest.app_user_id) == col(AppGeneration.app_user_id)
+        ),
     )
     return session.exec(statement).first()
 

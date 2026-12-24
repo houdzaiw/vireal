@@ -1,5 +1,6 @@
 import {
   Briefcase,
+  ClipboardList,
   Coins,
   Film,
   FolderKanban,
@@ -8,6 +9,7 @@ import {
   Images,
   MessageSquareText,
   ReceiptText,
+  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Users,
@@ -40,6 +42,11 @@ export function AppSidebar() {
         { icon: Users, title: "Admin", path: "/admin" },
         { icon: Smartphone, title: "App Users", path: "/app-users" },
         {
+          icon: ClipboardList,
+          title: "Account Deletion",
+          path: "/account-deletion",
+        },
+        {
           icon: FolderKanban,
           title: "Effect Categories",
           path: "/effect-categories",
@@ -47,6 +54,7 @@ export function AppSidebar() {
         { icon: Images, title: "Effects", path: "/effects" },
         { icon: Coins, title: "Coin Wallet", path: "/coin-wallet" },
         { icon: Film, title: "Video Tasks", path: "/video-tasks" },
+        { icon: ShieldCheck, title: "Upload Reviews", path: "/upload-reviews" },
         {
           icon: MessageSquareText,
           title: "App Contents",

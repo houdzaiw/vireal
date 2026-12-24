@@ -6,11 +6,16 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi import HTTPException
 from pydantic import HttpUrl, ValidationError
 from sqlmodel import delete, select
 
 from app.api.routes import app_video_tasks
-from app.core.config import settings
+from app.core.config import (
+    STAGING_LOGIN_ACCEPTANCE_ISSUER,
+    STAGING_LOGIN_ACCEPTANCE_ORIGIN,
+    settings,
+)
 from app.models import (
     AppCoinLedger,
     AppEffect,
@@ -29,11 +34,16 @@ from app.services.coin_wallet import (
     get_coin_balance,
     refund_video_task,
 )
+from app.services.fal_video import FAL_TURBO_MODEL
 from app.services.storage import LocalImageStorage
+from tests.api.routes.test_app_clerk_auth import clerk_mode  # noqa: F401
 from tests.api.routes.test_app_video_tasks import PNG_BYTES, FakeProvider
 from tests.api.routes.test_internal_acceptance import internal  # noqa: F401
 from tests.api.routes.test_payment_only_acceptance import no_real_http  # noqa: F401
 from tests.api.routes.test_paypal_commerce import signed_headers
+from tests.api.routes.test_staging_login_acceptance import (
+    staging as staging_fixture,  # noqa: F401
+)
 from tests.core.test_config_v12 import _settings
 
 AUTH = "/api/v1/app/auth/session"
@@ -71,6 +81,7 @@ def acceptance(db, internal, monkeypatch):  # noqa: F811
         "APP_GENERATION_ACCEPTANCE_SUBJECT": clerk.claims.subject,
         "APP_GENERATION_ACCEPTANCE_USER_ID": user_id,
         "APP_GENERATION_ACCEPTANCE_EXPIRES_AT": datetime.now(UTC) + timedelta(hours=1),
+        "APP_LAUNCH_EFFECT_SLUGS": ["dance-1"],
         "APP_VIDEO_SUBMISSIONS_ENABLED": False,
         "APP_PAYMENT_ONLY_ACCEPTANCE_ENABLED": False,
         "APP_PAYMENT_ONLY_REPLACEMENT_ENABLED": False,
@@ -135,7 +146,7 @@ def acceptance(db, internal, monkeypatch):  # noqa: F811
         reason="isolated fixture only",
     )
     db.commit()
-    yield clerk, user_id, effect.id, variant.id, provider
+    yield clerk, user_id, effect.id, variant.id, provider, db
     db.rollback()
     db.execute(delete(AppVideoTaskWebhookEvent))
     db.execute(delete(AppVideoTask))
@@ -148,17 +159,28 @@ def acceptance(db, internal, monkeypatch):  # noqa: F811
         db.commit()
 
 
-def upload(client, *, headers=None):
+def upload(client, *, headers=None, effect_id=None):
+    data = {"rights_confirmed": "true"}
+    if effect_id is not None:
+        data["effect_id"] = str(effect_id)
     return client.post(
         UPLOAD,
         headers=headers or proof(UPLOAD),
+        data=data,
         files={"file": ("qa.png", PNG_BYTES, "image/png")},
     )
 
 
 def task_body(client, acceptance):
-    uploaded = upload(client)
+    uploaded = upload(client, effect_id=acceptance[2])
     assert uploaded.status_code == 200, uploaded.text
+    # These tests exercise generation acceptance after the separate source review.
+    review_session = acceptance[5]
+    source = review_session.get(AppUpload, uuid.UUID(uploaded.json()["id"]))
+    assert source is not None
+    source.review_status = "approved"
+    review_session.add(source)
+    review_session.commit()
     return {
         "effect_id": str(acceptance[2]),
         "variant_id": str(acceptance[3]),
@@ -594,6 +616,7 @@ def generation_settings(**overrides):
         "CLERK_SECRET_KEY": "isolated-clerk-key",
         "CLERK_AUTHORIZED_PARTIES": ["https://app.example.test"],
         "APP_GENERATION_ACCEPTANCE_ENABLED": True,
+        "APP_LAUNCH_EFFECT_SLUGS": ["dance-1"],
         "APP_GENERATION_ACCEPTANCE_SUBJECT": "user_isolated",
         "APP_GENERATION_ACCEPTANCE_USER_ID": uuid.uuid4(),
         "APP_GENERATION_ACCEPTANCE_EXPIRES_AT": datetime.now(UTC) + timedelta(hours=1),
@@ -616,6 +639,170 @@ def generation_settings(**overrides):
     }
     values.update(overrides)
     return _settings(**values)
+
+
+def staging_fal_settings(**overrides):
+    values = {
+        "ENVIRONMENT": "staging",
+        "APP_AUTH_MODE": "clerk",
+        "CLERK_ISSUER_URL": STAGING_LOGIN_ACCEPTANCE_ISSUER,
+        "CLERK_JWKS_URL": STAGING_LOGIN_ACCEPTANCE_ISSUER + "/.well-known/jwks.json",
+        "CLERK_AUDIENCE": "vireal-staging",
+        "CLERK_SECRET_KEY": "isolated-clerk-key",
+        "CLERK_AUTHORIZED_PARTIES": [STAGING_LOGIN_ACCEPTANCE_ORIGIN],
+        "APP_GENERATION_ACCEPTANCE_ENABLED": True,
+        "APP_GENERATION_ACCEPTANCE_SUBJECT": "user_stagingAcceptance",
+        "APP_GENERATION_ACCEPTANCE_USER_ID": uuid.uuid4(),
+        "APP_GENERATION_ACCEPTANCE_EXPIRES_AT": datetime.now(UTC) + timedelta(hours=1),
+        "APP_GENERATION_ACCEPTANCE_EMAIL": "existing-test@example.com",
+        "APP_GENERATION_ACCEPTANCE_EFFECT_SLUG": "pet-motion-1",
+        "APP_LAUNCH_EFFECT_SLUGS": ["pet-motion-1"],
+        "APP_REGION_ENFORCEMENT_ENABLED": True,
+        "APP_EDGE_SIGNING_SECRET": "isolated-generation-signing-key-32-characters",
+        "APP_BUDGET_GUARD_ENABLED": False,
+        "FAL_ENABLED": True,
+        "FAL_API_KEY": "isolated-fal-key",
+        "FAL_POC_MAX_SUBMISSIONS": 1,
+        "LOCAL_DEMO_ENABLED": False,
+        "APP_LEGACY_VIDEO_TASKS_ENABLED": False,
+        "APP_IMAGE_STORAGE_BACKEND": "r2",
+        "R2_ENDPOINT_URL": "https://isolated.r2.cloudflarestorage.com",
+        "R2_ACCESS_KEY_ID": "isolated-key",
+        "R2_SECRET_ACCESS_KEY": "isolated-secret",
+        "R2_BUCKET_NAME": "isolated-bucket",
+        "R2_REPLICATE_URL_EXPIRE_SECONDS": 1800,
+        "APP_VIDEO_SUBMISSIONS_ENABLED": False,
+    }
+    values.update(overrides)
+    return _settings(**values)
+
+
+def test_staging_fal_acceptance_requires_exact_bounded_configuration():
+    assert staging_fal_settings().generation_acceptance_configuration_safe()
+    assert staging_fal_settings(
+        APP_GENERATION_ACCEPTANCE_EXPIRES_AT=datetime.now(UTC) - timedelta(minutes=1)
+    ).generation_acceptance_configuration_safe()
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"APP_GENERATION_ACCEPTANCE_EMAIL": None},
+        {"APP_GENERATION_ACCEPTANCE_EFFECT_SLUG": "dance-1"},
+        {"APP_LAUNCH_EFFECT_SLUGS": ["pet-other"]},
+        {"CLERK_ISSUER_URL": "https://other.clerk.accounts.dev"},
+        {"CLERK_AUTHORIZED_PARTIES": ["https://other.example.test"]},
+        {"FAL_ENABLED": False},
+        {"FAL_POC_MAX_SUBMISSIONS": 2},
+        {"R2_REPLICATE_URL_EXPIRE_SECONDS": 3600},
+        {"APP_VIDEO_SUBMISSIONS_ENABLED": True},
+        {"APP_PUBLIC_REGISTRATION_ENABLED": True},
+        {"APP_STAGING_LOGIN_ACCEPTANCE_ENABLED": True},
+        {
+            "APP_GENERATION_ACCEPTANCE_EXPIRES_AT": datetime.now(UTC)
+            + timedelta(hours=3)
+        },
+        {"APP_IMAGE_STORAGE_BACKEND": "local"},
+    ],
+)
+def test_staging_fal_acceptance_rejects_widened_configuration(overrides):
+    with pytest.raises(ValidationError):
+        staging_fal_settings(**overrides)
+
+
+@pytest.mark.parametrize("country", ["CN", "US", "HK"])
+def test_staging_fal_acceptance_is_limited_to_existing_verified_session(
+    client, db, monkeypatch, request, country
+):
+    clerk, sign_in_headers, user, identity = request.getfixturevalue("staging_fixture")
+    assert client.post(AUTH, headers=sign_in_headers).status_code == 200
+    db.refresh(identity)
+    safe = staging_fal_settings(
+        APP_GENERATION_ACCEPTANCE_SUBJECT=clerk.claims.subject,
+        APP_GENERATION_ACCEPTANCE_USER_ID=user.id,
+        APP_GENERATION_ACCEPTANCE_EMAIL=identity.primary_email,
+    )
+    for name in (
+        "APP_STAGING_LOGIN_ACCEPTANCE_ENABLED",
+        "APP_GENERATION_ACCEPTANCE_ENABLED",
+        "APP_GENERATION_ACCEPTANCE_SUBJECT",
+        "APP_GENERATION_ACCEPTANCE_USER_ID",
+        "APP_GENERATION_ACCEPTANCE_EXPIRES_AT",
+        "APP_GENERATION_ACCEPTANCE_EMAIL",
+        "APP_GENERATION_ACCEPTANCE_EFFECT_SLUG",
+        "APP_LAUNCH_EFFECT_SLUGS",
+        "FAL_ENABLED",
+        "FAL_API_KEY",
+        "FAL_POC_MAX_SUBMISSIONS",
+        "APP_IMAGE_STORAGE_BACKEND",
+        "R2_REPLICATE_URL_EXPIRE_SECONDS",
+        "APP_VIDEO_SUBMISSIONS_ENABLED",
+    ):
+        monkeypatch.setattr(settings, name, getattr(safe, name))
+    monkeypatch.setattr(access, "get_clerk_auth_service", lambda: clerk)
+    proof_headers = {
+        "Authorization": "Bearer synthetic-offline-token",
+        **signed_headers(CONFIG, "GET", country),
+    }
+    allowed = client.get(CONFIG, headers=proof_headers)
+    assert allowed.status_code == 200
+    assert allowed.json()["generation_acceptance_read_allowed"]
+    assert allowed.json()["generation_acceptance_allowed"]
+    assert allowed.json()["generation_acceptance_effect_slug"] == "pet-motion-1"
+    assert allowed.json()["generation_acceptance_coin_cost"] == 4
+    assert not allowed.json()["registration_enabled"]
+    assert not allowed.json()["recharge_enabled"]
+    denied_country = client.get(
+        CONFIG,
+        headers={
+            "Authorization": "Bearer synthetic-offline-token",
+            **signed_headers(CONFIG, "GET", "XX"),
+        },
+    )
+    assert not denied_country.json()["generation_acceptance_sign_in_enabled"]
+    assert not denied_country.json()["generation_acceptance_read_allowed"]
+    assert not denied_country.json()["generation_acceptance_allowed"]
+    monkeypatch.setattr(settings, "APP_GENERATION_ACCEPTANCE_USER_ID", uuid.uuid4())
+    denied = client.get(CONFIG, headers=proof_headers)
+    assert not denied.json()["generation_acceptance_read_allowed"]
+    monkeypatch.setattr(settings, "APP_GENERATION_ACCEPTANCE_USER_ID", user.id)
+    clerk.claims = replace(clerk.claims, authorized_party="https://other.example.test")
+    denied_party = client.get(CONFIG, headers=proof_headers)
+    assert not denied_party.json()["generation_acceptance_read_allowed"]
+
+
+def test_staging_fal_acceptance_pins_pet_category_and_model(monkeypatch):
+    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
+    monkeypatch.setattr(settings, "APP_GENERATION_ACCEPTANCE_ENABLED", True)
+    monkeypatch.setattr(
+        settings, "APP_GENERATION_ACCEPTANCE_EFFECT_SLUG", "pet-motion-1"
+    )
+    category = AppEffectCategory(slug="pet", name_zh="宠物", name_en="PETS")
+    effect = AppEffect(
+        category_id=category.id,
+        slug="pet-motion-1",
+        title_zh="轻轻回头",
+        title_en="GENTLE TURN",
+        input_image_count=1,
+    )
+    variant = AppEffectVariant(
+        effect_id=effect.id,
+        duration_seconds=5,
+        coin_cost=4,
+        provider="fal",
+        model=FAL_TURBO_MODEL,
+        model_type="image-to-video",
+        prompt="The pet gently turns its head toward the camera.",
+        prompt_version="v1",
+    )
+    access.require_acceptance_variant(effect, variant, category)
+    category.slug = "object"
+    with pytest.raises(HTTPException):
+        access.require_acceptance_variant(effect, variant, category)
+    category.slug = "pet"
+    variant.model = "minimax/h3-max/image-to-video"
+    with pytest.raises(HTTPException):
+        access.require_acceptance_variant(effect, variant, category)
 
 
 def test_default_off_and_expired_startup_does_not_break_settlement():

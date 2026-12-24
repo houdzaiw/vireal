@@ -1,0 +1,85 @@
+//
+//  DeviceHelper.swift
+//  Clerk
+//
+
+import Foundation
+
+#if canImport(UIKit)
+import UIKit
+#endif
+
+enum DeviceHelper {
+  /// The device's interface type based on `UIDevice.userInterfaceIdiom`.
+  ///
+  /// Returns one of: "ipad", "iphone", "mac", "carplay", "tv", "vision", "watch", or "unspecified".
+  @MainActor
+  static var deviceType: String {
+    #if os(watchOS)
+    return "watch"
+    #elseif canImport(UIKit)
+    switch UIDevice.current.userInterfaceIdiom {
+    case .pad:
+      return "ipad"
+    case .phone:
+      return "iphone"
+    case .mac:
+      return "mac"
+    case .carPlay:
+      return "carplay"
+    case .tv:
+      return "tv"
+    case .vision:
+      return "vision"
+    case .unspecified:
+      fallthrough
+    @unknown default:
+      return "unspecified"
+    }
+    #else
+    return "unspecified"
+    #endif
+  }
+
+  static var deviceModel: String {
+    #if canImport(UIKit)
+    var systemInfo = utsname()
+    uname(&systemInfo)
+    let machineMirror = Mirror(reflecting: systemInfo.machine)
+    return machineMirror.children.reduce("") { identifier, element in
+      guard let value = element.value as? Int8, value != 0 else { return identifier }
+      return identifier + String(UnicodeScalar(UInt8(value)))
+    }
+    #else
+    return ""
+    #endif
+  }
+
+  static var osVersion: String {
+    let systemVersion = ProcessInfo.processInfo.operatingSystemVersion
+    return String(
+      format: "%ld.%ld.%ld",
+      arguments: [systemVersion.majorVersion, systemVersion.minorVersion, systemVersion.patchVersion]
+    )
+  }
+
+  static var appVersion: String {
+    Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+  }
+
+  static var bundleID: String {
+    Bundle.main.bundleIdentifier ?? ""
+  }
+
+  /// Returns "true" if running in simulator or TestFlight, "false" otherwise.
+  static var isSandbox: String {
+    #if targetEnvironment(simulator)
+    return "true"
+    #else
+    guard let url = Bundle.main.appStoreReceiptURL else {
+      return "false"
+    }
+    return "\(url.path.contains("sandboxReceipt"))"
+    #endif
+  }
+}

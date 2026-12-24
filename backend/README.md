@@ -19,6 +19,8 @@ Then, from `./backend/`, install the dependencies, prepare the database, and sta
 
 ```console
 $ uv sync
+$ uv run alembic upgrade head
+$ uv run python app/initial_data.py
 $ uv run bash scripts/prestart.sh
 $ uv run fastapi dev
 ```
@@ -42,6 +44,7 @@ The setup is also already configured so you can run the tests through the VS Cod
 To run the backend and built frontend in Docker Compose:
 
 ```console
+$ docker compose run --rm backend bash -c 'alembic upgrade head && python app/initial_data.py'
 $ docker compose run --rm backend bash scripts/prestart.sh
 $ docker compose watch
 ```
@@ -110,17 +113,12 @@ $ uv run alembic revision --autogenerate -m "Add column last_name to User model"
 $ uv run alembic upgrade head
 ```
 
-If you don't want to use migrations at all, uncomment the lines in the file at `./backend/app/core/db.py` that end in:
-
-```python
-SQLModel.metadata.create_all(engine)
-```
-
-and comment the line in the file `scripts/prestart.sh` that contains:
-
-```console
-$ alembic upgrade head
-```
+`scripts/prestart.sh` now checks connectivity and the exact Alembic head without
+changing the database. In hosted environments it also checks the runtime role's
+non-admin boundary; the API and worker repeat these checks at startup. Apply
+hosted migrations only as a separate reviewed operation after the
+database TLS, backup and restore gates have passed; do not add a migration command
+to a service start or pre-deploy hook.
 
 If you don't want to start with the default models and want to remove them / modify them, from the beginning, without having any previous revision, you can remove the revision files (`.py` Python files) under `./backend/app/alembic/versions/`. And then create a first migration as described above.
 

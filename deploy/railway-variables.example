@@ -71,6 +71,13 @@ REPLICATE_REQUEST_TIMEOUT_SECONDS=30
 REPLICATE_WEBHOOK_TOLERANCE_SECONDS=300
 REPLICATE_POC_MAX_SUBMISSIONS=0
 
+# Reviewed pet single-image candidate. Keep disabled until a bounded staged
+# acceptance and a current fal cost observation are approved and recorded.
+FAL_ENABLED=False
+FAL_API_KEY=
+FAL_REQUEST_TIMEOUT_SECONDS=30
+FAL_POC_MAX_SUBMISSIONS=0
+
 # Keep the existing /app/generations API available without sending work to Ark.
 # The Replicate PoC uses /app/video-tasks and is controlled separately above.
 APP_GENERATION_PROVIDER=local

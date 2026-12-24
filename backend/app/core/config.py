@@ -17,6 +17,9 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+STAGING_LOGIN_ACCEPTANCE_ISSUER = "https://infinite-shark-285.clerk.accounts.dev"
+STAGING_LOGIN_ACCEPTANCE_ORIGIN = "https://staging-app.usevireal.com"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -73,6 +76,9 @@ class Settings(BaseSettings):
     R2_REPLICATE_URL_EXPIRE_SECONDS: int = 30 * 60
     R2_VIDEO_PLAYBACK_URL_EXPIRE_SECONDS: int = 5 * 60
     APP_MEDIA_RETENTION_HOURS: int = 24
+    APP_RESOURCE_GUARD_ENABLED: bool = False
+    APP_RESOURCE_SCOPE: str | None = None
+    APP_MEDIA_READ_BASE_URL: HttpUrl | None = None
     MAX_GENERATED_VIDEO_BYTES: int = 250 * 1024 * 1024
     VIDEO_WORKER_POLL_SECONDS: float = 2.0
     VIDEO_WORKER_MAX_ATTEMPTS: int = 5
@@ -89,11 +95,34 @@ class Settings(BaseSettings):
     REPLICATE_REQUEST_TIMEOUT_SECONDS: float = 30.0
     REPLICATE_WEBHOOK_TOLERANCE_SECONDS: int = 5 * 60
     REPLICATE_POC_MAX_SUBMISSIONS: int = 0
+    # Reviewed single-image pet candidate; credentials never reach the client.
+    FAL_ENABLED: bool = False
+    FAL_API_KEY: str | None = None
+    FAL_REQUEST_TIMEOUT_SECONDS: float = 30.0
+    FAL_POC_MAX_SUBMISSIONS: int = 0
     APP_USER_DAILY_REAL_SUBMISSIONS: int = 5
     APP_USER_MAX_CONCURRENT_VIDEO_TASKS: int = 1
+    # Site-wide real generation admission, independent of per-user/day quotas.
+    APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS: int = 1
     APP_WAN_DAILY_GLOBAL_SUBMISSIONS: int = 30
     APP_GLOBAL_DAILY_REAL_SUBMISSIONS: int = 30
     APP_PUBLIC_REGISTRATION_ENABLED: bool = False
+    # Production always requires durable USD evidence; this also enables staged
+    # acceptance with synthetic budgets. It never opens existing business gates.
+    APP_BUDGET_GUARD_ENABLED: bool = False
+    APP_OPERATIONAL_ALERT_DELIVERY_ENABLED: bool = False
+    OPS_RESEND_API_KEY: str | None = None
+    OPS_ALERT_FROM: str | None = None
+    # Manual account-wide allowance review. No API key permission expansion.
+    OPS_EMAIL_QUOTA_VERIFIED_UNTIL: AwareDatetime | None = None
+    OPS_MONITOR_READ_TOKEN: str | None = None
+    # Separate pilot admission. Never enables payment, generation or regions.
+    APP_PILOT_ENABLED: bool = False
+    APP_PILOT_INVITED_EMAILS: list[EmailStr] = []
+    # Existing identity only; a separate, short-lived staging sign-in surface.
+    APP_STAGING_LOGIN_ACCEPTANCE_ENABLED: bool = False
+    APP_STAGING_LOGIN_ACCEPTANCE_SUBJECT: str | None = None
+    APP_STAGING_LOGIN_ACCEPTANCE_EXPIRES_AT: AwareDatetime | None = None
     # A single verified email may initialize an account without enabling commerce.
     APP_CONTROLLED_REGISTRATION_ENABLED: bool = False
     APP_CONTROLLED_REGISTRATION_EMAIL: EmailStr | None = None
@@ -116,12 +145,18 @@ class Settings(BaseSettings):
     APP_GENERATION_ACCEPTANCE_SUBJECT: str | None = None
     APP_GENERATION_ACCEPTANCE_USER_ID: uuid.UUID | None = None
     APP_GENERATION_ACCEPTANCE_EXPIRES_AT: AwareDatetime | None = None
-    # Only these catalogue slugs can be browsed/submitted in production.
-    APP_LAUNCH_EFFECT_SLUGS: list[str] = ["dance-1", "romance-1"]
+    # Staging Fal qualification only; production retains its fixed beneficiary.
+    APP_GENERATION_ACCEPTANCE_EMAIL: EmailStr | None = None
+    APP_GENERATION_ACCEPTANCE_EFFECT_SLUG: str | None = None
+    # A new deployment exposes no effects until a reviewed launch list is set.
+    APP_LAUNCH_EFFECT_SLUGS: list[str] = []
     # Emergency pause affects new submissions, not provider queries/callbacks.
-    APP_VIDEO_SUBMISSIONS_ENABLED: bool = True
+    APP_VIDEO_SUBMISSIONS_ENABLED: bool = False
     APP_COMMERCE_TERMS_APPROVED: bool = False
     APP_REGION_ENFORCEMENT_ENABLED: bool = False
+    # Countries approved for public buyers by the active merchant and launch review.
+    # Empty by default so a signed edge country alone cannot open public commerce.
+    APP_PUBLIC_MARKET_COUNTRIES: list[str] = []
     APP_EDGE_SIGNING_SECRET: str | None = None
     APP_EDGE_SIGNATURE_TOLERANCE_SECONDS: int = 60
     PAYPAL_ENABLED: bool = False
@@ -133,6 +168,10 @@ class Settings(BaseSettings):
     PAYPAL_REQUEST_TIMEOUT_SECONDS: float = 20.0
     PAYPAL_RECONCILE_INTERVAL_SECONDS: float = 60.0
     APP_SUPPORT_EMAIL: EmailStr = "li522903183@gmail.com"
+    # Set both only after the operator approves a fulfillable deletion timeline
+    # and the legally required payment/record retention disclosure.
+    APP_ACCOUNT_DELETION_DAYS: int | None = Field(default=None, ge=1)
+    APP_ACCOUNT_DELETION_RETENTION_NOTICE: str | None = None
     # Release gate only: retain longer variants and historical task snapshots.
     APP_EFFECT_MAX_DURATION_SECONDS: Literal[5, 10, 15] = 10
     # Preserve compatibility in development; disable the unpriced legacy
@@ -150,6 +189,26 @@ class Settings(BaseSettings):
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None
     DATABASE_URL: PostgresDsn
+    # Each API/Worker process owns one pool. Deployment overlap and operator
+    # connections must be budgeted separately; zero/negative unlimited pools
+    # are not valid configuration.
+    DATABASE_POOL_SIZE: int = Field(default=5, ge=1, le=20)
+    DATABASE_POOL_MAX_OVERFLOW: int = Field(default=0, ge=0, le=20)
+    DATABASE_POOL_TIMEOUT_SECONDS: float = Field(
+        default=10.0, ge=0.1, le=30.0, allow_inf_nan=False
+    )
+
+    @model_validator(mode="after")
+    def _validate_account_deletion_intake(self) -> Self:
+        if self.ENVIRONMENT == "production" and self.APP_PUBLIC_REGISTRATION_ENABLED:
+            if (
+                self.APP_ACCOUNT_DELETION_DAYS is None
+                or not (self.APP_ACCOUNT_DELETION_RETENTION_NOTICE or "").strip()
+            ):
+                raise ValueError(
+                    "Public registration requires an approved account deletion timeline and retention notice"
+                )
+        return self
 
     @field_validator("APP_EFFECT_MAX_DURATION_SECONDS", mode="before")
     @classmethod
@@ -230,6 +289,28 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _validate_fal_configuration(self) -> Self:
+        if self.FAL_POC_MAX_SUBMISSIONS < 0:
+            raise ValueError("FAL_POC_MAX_SUBMISSIONS must not be negative")
+        if self.FAL_REQUEST_TIMEOUT_SECONDS <= 0:
+            raise ValueError("FAL_REQUEST_TIMEOUT_SECONDS must be positive")
+        if not self.FAL_ENABLED:
+            return self
+        if self.FAL_POC_MAX_SUBMISSIONS == 0:
+            raise ValueError("fal video generation requires a finite submission cap")
+        if not self.FAL_API_KEY:
+            raise ValueError("fal video generation requires FAL_API_KEY")
+        if self.APP_IMAGE_STORAGE_BACKEND != "r2":
+            raise ValueError("fal video generation requires Cloudflare R2")
+        if self.R2_REPLICATE_URL_EXPIRE_SECONDS < 900:
+            raise ValueError("fal video generation requires a 15-minute image URL")
+        if self.ENVIRONMENT != "local" and self.R2_REPLICATE_URL_EXPIRE_SECONDS > 1800:
+            raise ValueError(
+                "fal image URL lifetime must fit the 30-minute metered media grant"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _validate_clerk_configuration(self) -> Self:
         if self.APP_AUTH_MODE == "device":
             return self
@@ -267,14 +348,29 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_commerce_configuration(self) -> Self:
+        if self.APP_PILOT_ENABLED and not self.pilot_configuration_safe():
+            raise ValueError(
+                "Pilot admission requires staging/production Clerk, one to five "
+                "distinct verified-email invitations, signed regions, global "
+                "concurrency one, and closed public/legacy/acceptance modes"
+            )
+        if (
+            self.APP_STAGING_LOGIN_ACCEPTANCE_ENABLED
+            and not self.staging_login_acceptance_configuration_safe()
+        ):
+            raise ValueError(
+                "Staging sign-in acceptance requires the pinned staging Clerk "
+                "instance, one existing subject, signed regions, an aware expiry "
+                "within 30 minutes and all business/other acceptance gates closed"
+            )
         if (
             self.APP_GENERATION_ACCEPTANCE_ENABLED
             and not self.generation_acceptance_configuration_safe()
         ):
             raise ValueError(
-                "Generation acceptance requires production Clerk, an exact existing "
-                "user/subject, signed CN context, an aware expiry within 2 hours, "
-                "a bounded real provider budget and all public/other acceptance gates closed"
+                "Generation acceptance requires an exact existing Clerk identity, "
+                "signed CN context, an aware expiry within 2 hours, a bounded real "
+                "provider budget and all public/other acceptance gates closed"
             )
         if self.APP_CONTROLLED_CN_ACCOUNT_SETUP_ENABLED and (
             self.ENVIRONMENT != "production"
@@ -387,9 +483,16 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Acceptance subjects must be nonempty exact Clerk identities"
             )
-        if self.ENVIRONMENT == "production" and not self.APP_LAUNCH_EFFECT_SLUGS:
+        if (
+            self.ENVIRONMENT != "local"
+            and (
+                self.APP_VIDEO_SUBMISSIONS_ENABLED
+                or self.APP_GENERATION_ACCEPTANCE_ENABLED
+            )
+            and not self.APP_LAUNCH_EFFECT_SLUGS
+        ):
             raise ValueError(
-                "Production must explicitly select a nonempty launch catalogue"
+                "Hosted generation requires an explicit nonempty launch catalogue"
             )
         if self.APP_GLOBAL_DAILY_REAL_SUBMISSIONS < 1:
             raise ValueError("APP_GLOBAL_DAILY_REAL_SUBMISSIONS must be positive")
@@ -443,14 +546,170 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Public commerce requires real, priced generation only"
                 )
+        if (
+            self.public_market_restrictions_required()
+            and not self.APP_PUBLIC_MARKET_COUNTRIES
+        ):
+            raise ValueError("Public commerce requires approved buyer countries")
         return self
+
+    @field_validator("APP_PUBLIC_MARKET_COUNTRIES")
+    @classmethod
+    def _validate_public_market_countries(cls, values: list[str]) -> list[str]:
+        if any(
+            not re.fullmatch(r"[A-Z]{2}", value) or value in {"XX", "T1"}
+            for value in values
+        ) or len(set(values)) != len(values):
+            raise ValueError(
+                "Approved buyer countries must be unique eligible country codes"
+            )
+        return values
+
+    def public_market_restrictions_required(self) -> bool:
+        """Public payment or signup, excluding bounded private acceptance modes."""
+        return self.ENVIRONMENT == "production" and (
+            self.APP_PUBLIC_REGISTRATION_ENABLED
+            or (
+                self.PAYPAL_ENABLED
+                and not self.APP_PILOT_ENABLED
+                and not self.APP_LIVE_ACCEPTANCE_ENABLED
+                and not self.APP_PAYMENT_ONLY_ACCEPTANCE_ENABLED
+            )
+        )
+
+    @field_validator("APP_PILOT_INVITED_EMAILS")
+    @classmethod
+    def _validate_pilot_emails(cls, values: list[EmailStr]) -> list[EmailStr]:
+        # Match Python and PostgreSQL consistently: Unicode case folding may
+        # merge distinct mailboxes (for example ß/ss).
+        if any(not str(v).isascii() for v in values):
+            raise ValueError(
+                "Pilot invitations currently require ASCII email addresses"
+            )
+        if len(values) > 5 or len({str(v).casefold() for v in values}) != len(values):
+            raise ValueError("Pilot invitations require at most five distinct emails")
+        return values
+
+    def pilot_configuration_safe(self) -> bool:
+        emails = self.APP_PILOT_INVITED_EMAILS
+        return bool(
+            self.ENVIRONMENT in {"staging", "production"}
+            and self.APP_AUTH_MODE == "clerk"
+            and self.CLERK_ISSUER_URL
+            and self.APP_REGION_ENFORCEMENT_ENABLED
+            and self.APP_EDGE_SIGNING_SECRET
+            and len(self.APP_EDGE_SIGNING_SECRET) >= 32
+            and self.APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS == 1
+            and isinstance(emails, list)
+            and 1 <= len(emails) <= 5
+            and all(
+                isinstance(v, str) and v.isascii() and v == v.strip() and "@" in v
+                for v in emails
+            )
+            and len({str(v).casefold() for v in emails}) == len(emails)
+            and not any(
+                (
+                    self.APP_PUBLIC_REGISTRATION_ENABLED,
+                    self.APP_CONTROLLED_REGISTRATION_ENABLED,
+                    self.APP_CONTROLLED_CN_ACCOUNT_SETUP_ENABLED,
+                    self.APP_INTERNAL_ACCEPTANCE_ENABLED,
+                    self.APP_LIVE_ACCEPTANCE_ENABLED,
+                    self.APP_LIVE_ACCEPTANCE_SUBJECTS,
+                    self.APP_PAYMENT_ONLY_ACCEPTANCE_ENABLED,
+                    self.APP_PAYMENT_ONLY_REPLACEMENT_ENABLED,
+                    self.APP_GENERATION_ACCEPTANCE_ENABLED,
+                    self.APP_STAGING_LOGIN_ACCEPTANCE_ENABLED,
+                    self.ADMIN_PUBLIC_SIGNUP_ENABLED,
+                    self.LOCAL_DEMO_ENABLED,
+                    self.APP_LEGACY_VIDEO_TASKS_ENABLED,
+                )
+            )
+        )
+
+    def staging_login_acceptance_configuration_safe(self) -> bool:
+        """Expired configuration can boot, but never grants a new sign-in."""
+        subject = self.APP_STAGING_LOGIN_ACCEPTANCE_SUBJECT
+        expiry = self.APP_STAGING_LOGIN_ACCEPTANCE_EXPIRES_AT
+        return bool(
+            self.APP_STAGING_LOGIN_ACCEPTANCE_ENABLED
+            and not self.APP_PILOT_ENABLED
+            and self.ENVIRONMENT == "staging"
+            and self.APP_AUTH_MODE == "clerk"
+            and str(self.CLERK_ISSUER_URL).rstrip("/")
+            == STAGING_LOGIN_ACCEPTANCE_ISSUER
+            and str(self.CLERK_JWKS_URL)
+            == STAGING_LOGIN_ACCEPTANCE_ISSUER + "/.well-known/jwks.json"
+            and STAGING_LOGIN_ACCEPTANCE_ORIGIN
+            in {str(origin).rstrip("/") for origin in self.CLERK_AUTHORIZED_PARTIES}
+            and subject
+            and re.fullmatch(r"user_[A-Za-z0-9_]+", subject)
+            and isinstance(expiry, datetime)
+            and expiry.tzinfo is not None
+            and expiry <= datetime.now(UTC) + timedelta(minutes=30)
+            and self.APP_REGION_ENFORCEMENT_ENABLED
+            and self.APP_EDGE_SIGNING_SECRET
+            and len(self.APP_EDGE_SIGNING_SECRET) >= 32
+            and not any(
+                (
+                    self.APP_PUBLIC_REGISTRATION_ENABLED,
+                    self.APP_CONTROLLED_REGISTRATION_ENABLED,
+                    self.APP_CONTROLLED_CN_ACCOUNT_SETUP_ENABLED,
+                    self.APP_INTERNAL_ACCEPTANCE_ENABLED,
+                    self.APP_LIVE_ACCEPTANCE_ENABLED,
+                    self.APP_LIVE_ACCEPTANCE_SUBJECTS,
+                    self.APP_PAYMENT_ONLY_ACCEPTANCE_ENABLED,
+                    self.APP_PAYMENT_ONLY_REPLACEMENT_ENABLED,
+                    self.APP_GENERATION_ACCEPTANCE_ENABLED,
+                    self.APP_VIDEO_SUBMISSIONS_ENABLED,
+                    self.PAYPAL_ENABLED,
+                    self.APP_COMMERCE_TERMS_APPROVED,
+                    self.ADMIN_PUBLIC_SIGNUP_ENABLED,
+                    self.LOCAL_DEMO_ENABLED,
+                    self.APP_LEGACY_VIDEO_TASKS_ENABLED,
+                )
+            )
+        )
 
     def generation_acceptance_configuration_safe(self) -> bool:
         """Also used at request time; expired mode must boot but cannot submit."""
         subject = self.APP_GENERATION_ACCEPTANCE_SUBJECT
         expires = self.APP_GENERATION_ACCEPTANCE_EXPIRES_AT
-        return bool(
+        # One Fal submission bounds this staging model check independently of
+        # the production operational budget window.
+        staging_fal = bool(
+            self.ENVIRONMENT == "staging"
+            and str(self.CLERK_ISSUER_URL).rstrip("/")
+            == STAGING_LOGIN_ACCEPTANCE_ISSUER
+            and str(self.CLERK_JWKS_URL)
+            == STAGING_LOGIN_ACCEPTANCE_ISSUER + "/.well-known/jwks.json"
+            and STAGING_LOGIN_ACCEPTANCE_ORIGIN
+            in {str(origin).rstrip("/") for origin in self.CLERK_AUTHORIZED_PARTIES}
+            and self.APP_GENERATION_ACCEPTANCE_EMAIL
+            and str(self.APP_GENERATION_ACCEPTANCE_EMAIL).isascii()
+            and self.APP_GENERATION_ACCEPTANCE_EFFECT_SLUG
+            and re.fullmatch(
+                r"pet-[a-z0-9-]+", self.APP_GENERATION_ACCEPTANCE_EFFECT_SLUG
+            )
+            and self.APP_LAUNCH_EFFECT_SLUGS
+            == [self.APP_GENERATION_ACCEPTANCE_EFFECT_SLUG]
+            and self.FAL_ENABLED
+            and self.FAL_API_KEY
+            and self.FAL_POC_MAX_SUBMISSIONS == 1
+            and self.APP_IMAGE_STORAGE_BACKEND == "r2"
+            and 900 <= self.R2_REPLICATE_URL_EXPIRE_SECONDS <= 1800
+            and not self.REPLICATE_ENABLED
+            and not self.APP_STAGING_LOGIN_ACCEPTANCE_ENABLED
+        )
+        production_wan = bool(
             self.ENVIRONMENT == "production"
+            and self.APP_GENERATION_ACCEPTANCE_EMAIL is None
+            and self.APP_GENERATION_ACCEPTANCE_EFFECT_SLUG is None
+            and self.REPLICATE_ENABLED
+            and 1 <= self.REPLICATE_POC_MAX_SUBMISSIONS <= 2
+        )
+        return bool(
+            not self.APP_PILOT_ENABLED
+            and (staging_fal or production_wan)
             and self.APP_AUTH_MODE == "clerk"
             and self.CLERK_ISSUER_URL
             and subject
@@ -462,8 +721,6 @@ class Settings(BaseSettings):
             and self.APP_REGION_ENFORCEMENT_ENABLED
             and self.APP_EDGE_SIGNING_SECRET
             and len(self.APP_EDGE_SIGNING_SECRET) >= 32
-            and self.REPLICATE_ENABLED
-            and 1 <= self.REPLICATE_POC_MAX_SUBMISSIONS <= 2
             and self.APP_USER_DAILY_REAL_SUBMISSIONS == 5
             and self.APP_USER_MAX_CONCURRENT_VIDEO_TASKS == 1
             and self.APP_GLOBAL_DAILY_REAL_SUBMISSIONS == 30
@@ -504,6 +761,8 @@ class Settings(BaseSettings):
             raise ValueError("APP_USER_DAILY_REAL_SUBMISSIONS must be positive")
         if self.APP_USER_MAX_CONCURRENT_VIDEO_TASKS < 1:
             raise ValueError("APP_USER_MAX_CONCURRENT_VIDEO_TASKS must be positive")
+        if self.APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS < 1:
+            raise ValueError("APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS must be positive")
         if self.APP_WAN_DAILY_GLOBAL_SUBMISSIONS < 1:
             raise ValueError("APP_WAN_DAILY_GLOBAL_SUBMISSIONS must be positive")
         if self.MAX_CATALOG_IMAGE_BYTES < 1:

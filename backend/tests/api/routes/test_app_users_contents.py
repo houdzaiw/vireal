@@ -3,15 +3,28 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api.routes import app_uploads as app_uploads_module
 from app.core.config import settings
-from app.models import AppUpload
-from app.services.storage import ReadImage, build_r2_app_image_url
+from app.core.db import engine
+from app.models import AppUpload, AppUser
+from app.services.account_deletion import create_deletion_request
+from app.services.storage import (
+    ImageStorageError,
+    ReadImage,
+    StoredImage,
+    build_r2_app_image_url,
+)
+from app.workers.video_tasks import cleanup_expired_media
 from tests.utils.app_user import app_authentication_headers
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\napp-test-image"
+
+
+@pytest.fixture(autouse=True)
+def enable_test_uploads(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "APP_VIDEO_SUBMISSIONS_ENABLED", True)
 
 
 def test_read_and_update_app_profile(client: TestClient) -> None:
@@ -67,6 +80,72 @@ def test_upload_app_image(client: TestClient) -> None:
     assert content["size"] == len(PNG_BYTES)
     assert content["url"].startswith(f"/uploads/images/{app_user['id']}/")
     assert datetime.fromisoformat(content["expires_at"]) > datetime.now(UTC)
+
+
+def test_failed_cleanup_after_deletion_intake_keeps_retryable_object_reference(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers, login = app_authentication_headers(client=client)
+    user_id = uuid.UUID(login["app_user"]["id"])
+    object_key = f"vireal/images/{user_id}/{uuid.uuid4()}.png"
+    monkeypatch.setattr(settings, "APP_VIDEO_SUBMISSIONS_ENABLED", True)
+    monkeypatch.setattr(settings, "APP_ACCOUNT_DELETION_DAYS", 14)
+    monkeypatch.setattr(
+        settings,
+        "APP_ACCOUNT_DELETION_RETENTION_NOTICE",
+        "Payment records may be retained; personal media will be deleted.",
+    )
+
+    class InterruptedStorage:
+        def __init__(self) -> None:
+            self.delete_attempts = 0
+
+        def store_app_image(self, **_kwargs: object) -> StoredImage:
+            with Session(engine) as concurrent:
+                owner = concurrent.get(AppUser, user_id)
+                assert owner is not None
+                create_deletion_request(concurrent, owner)
+            return StoredImage(
+                url=f"/uploads/images/{user_id}/test.png",
+                object_key=object_key,
+                content_type="image/png",
+                size=len(PNG_BYTES),
+            )
+
+        def delete_object(self, key: str) -> None:
+            if key != object_key:
+                return
+            self.delete_attempts += 1
+            if self.delete_attempts == 1:
+                raise ImageStorageError("Temporary R2 deletion failure", 503)
+
+    storage = InterruptedStorage()
+    monkeypatch.setattr(app_uploads_module, "get_image_storage", lambda: storage)
+    response = client.post(
+        f"{settings.API_V1_STR}/app/uploads/images",
+        headers=headers,
+        files={"file": ("portrait.png", PNG_BYTES, "image/png")},
+    )
+    assert response.status_code == 409
+    db.expire_all()
+    queued = db.exec(select(AppUpload).where(AppUpload.object_key == object_key)).one()
+    assert queued.status == "cleanup_pending"
+    assert queued.review_status == "expired"
+    assert queued.expires_at <= datetime.now(UTC)
+    assert storage.delete_attempts == 1
+    assert (
+        client.get(
+            f"{settings.API_V1_STR}/app/uploads/{queued.id}/content", headers=headers
+        ).status_code
+        == 410
+    )
+
+    assert cleanup_expired_media(storage=storage) >= 1
+    db.expire_all()
+    cleaned = db.get(AppUpload, queued.id)
+    assert cleaned is not None and cleaned.status == "deleted"
+    assert cleaned.deleted_at is not None
+    assert storage.delete_attempts == 2
 
 
 def test_upload_app_image_rejects_non_image(client: TestClient) -> None:
@@ -337,11 +416,28 @@ def test_admin_list_and_soft_delete_app_user(
     )
 
     assert delete_response.status_code == 200
+    assert delete_response.json()["message"] == (
+        "App user access disabled; account data retained"
+    )
     assert all(
         item["id"] != app_user["id"] for item in default_list_response.json()["data"]
     )
     assert any(
         item["id"] == app_user["id"] for item in deleted_list_response.json()["data"]
+    )
+
+    reactivate_response = client.patch(
+        f"{settings.API_V1_STR}/admin/app/users/{app_user['id']}/status",
+        headers=superuser_token_headers,
+        json={"status": "active"},
+    )
+    assert reactivate_response.status_code == 404
+    assert (
+        client.delete(
+            f"{settings.API_V1_STR}/admin/app/users/{app_user['id']}",
+            headers=superuser_token_headers,
+        ).status_code
+        == 404
     )
 
 

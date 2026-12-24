@@ -10,8 +10,8 @@ expected_commit="${EXPECTED_RELEASE_COMMIT:-}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 python_bin="${PYTHON_BIN:-python3}"
 
-if [[ "$release_mode" != "closed" && "$release_mode" != "public" ]]; then
-  echo "RELEASE_CHECK_MODE must be closed or public" >&2
+if [[ "$release_mode" != "closed" && "$release_mode" != "public" && "$release_mode" != "creative-closed" && "$release_mode" != "creative-public" ]]; then
+  echo "RELEASE_CHECK_MODE must be closed, public, creative-closed or creative-public" >&2
   exit 1
 fi
 if [[ ! "$expected_commit" =~ ^[0-9a-f]{40}$ ]]; then
@@ -90,12 +90,46 @@ if [[ "$health_body" != "true" ]]; then
 fi
 
 echo "Checking the public v1.2 effect catalog"
-fetch --fail --silent --show-error "$api_url/api/v1/app/effect-catalog" \
-  | "$python_bin" "$script_dir/verify-release-contract.py" catalog "$release_mode"
+catalog_body="$(fetch --fail --silent --show-error "$api_url/api/v1/app/effect-catalog")"
+if [[ "$release_mode" == "creative-public" ]]; then
+  media_paths="$(printf '%s' "$catalog_body" | "$python_bin" "$script_dir/verify-release-contract.py" catalog "$release_mode" --media-paths)"
+  echo "Checking bounded reads of each creative cover and preview"
+  while IFS=$'\t' read -r media_kind media_path; do
+    media_result="$(fetch --fail --silent --show-error --location \
+      --max-redirs 1 --proto-redir '=https' --range 0-1023 \
+      --max-filesize 1024 --output /dev/null \
+      --write-out '%{http_code} %{content_type}' "$api_url$media_path")"
+    case "$media_kind $media_result" in
+      'image 206 image/png'|'image 206 image/jpeg'|'image 206 image/gif'|'image 206 image/webp'|'video 206 video/mp4'|'video 206 video/webm') ;;
+      *)
+        echo "Creative cover or preview is not readable with the expected media type" >&2
+        exit 1
+        ;;
+    esac
+  done <<< "$media_paths"
+else
+  printf '%s' "$catalog_body" | "$python_bin" "$script_dir/verify-release-contract.py" catalog "$release_mode"
+fi
 
 echo "Checking the observable PayPal/recharge contract"
 fetch --fail --silent --show-error "$api_url/api/v1/app/paypal/config" \
   | "$python_bin" "$script_dir/verify-release-contract.py" commerce "$release_mode"
+
+if [[ "$release_mode" == "creative-public" ]]; then
+  echo "Checking private operational readiness"
+  monitor_token="${OPS_MONITOR_READ_TOKEN:-}"
+  if [[ ${#monitor_token} -lt 24 || ${#monitor_token} -gt 256 || ! "$monitor_token" =~ ^[A-Za-z0-9._~+/=-]+$ ]]; then
+    echo "OPS_MONITOR_READ_TOKEN must be a configured opaque monitor token" >&2
+    exit 1
+  fi
+  # Pass the credential through curl's stdin config, not argv or diagnostic output.
+  monitor_body="$(printf 'header = "Authorization: Bearer %s"\n' "$monitor_token" \
+    | fetch --fail --silent --show-error --config - \
+      "$api_url/api/v1/operations/monitor")"
+  printf '%s' "$monitor_body" \
+    | "$python_bin" "$script_dir/verify-release-contract.py" monitor "$release_mode"
+  unset monitor_body monitor_token
+fi
 
 echo "Checking production authentication and documentation policy"
 # Do not POST a valid device-login payload: a misconfigured older backend could

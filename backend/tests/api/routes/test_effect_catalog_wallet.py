@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
+from app.api.routes.app_catalog import public_launch_catalog_available
 from app.core.config import settings
 from app.models import (
     AppAdminOperationLog,
@@ -69,6 +70,230 @@ def _variant_payload(
         "is_default": True,
         "is_enabled": True,
     }
+
+
+def test_creative_effect_requires_real_preview_before_publication(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    category = client.post(
+        f"{settings.API_V1_STR}/admin/app/effect-categories",
+        headers=superuser_token_headers,
+        json=_category_payload("character"),
+    ).json()
+    effect = client.get(
+        f"{settings.API_V1_STR}/admin/app/effects",
+        params={"category_id": category["id"]},
+        headers=superuser_token_headers,
+    ).json()["data"][0]
+    variant = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants",
+        headers=superuser_token_headers,
+        json=_variant_payload(),
+    ).json()
+    unpublished = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
+        headers=superuser_token_headers,
+    )
+    assert unpublished.status_code == 422
+    assert "preview video" in unpublished.json()["detail"]
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    assert not any(item["slug"] == "character" for item in catalog["categories"])
+
+    preview = client.post(
+        f"{settings.API_V1_STR}/admin/app/media-assets",
+        headers=superuser_token_headers,
+        data={"kind": "preview_video"},
+        files={"file": ("preview.mp4", b"\x00\x00\x00\x18ftypmp42video", "video/mp4")},
+    ).json()
+    preview_only = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"]),
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert preview_only.status_code == 200
+    missing_cover = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
+        headers=superuser_token_headers,
+    )
+    assert missing_cover.status_code == 422
+    assert "cover" in missing_cover.json()["detail"]
+    poster = client.post(
+        f"{settings.API_V1_STR}/admin/app/media-assets",
+        headers=superuser_token_headers,
+        data={"kind": "poster"},
+        files={"file": ("poster.png", b"\x89PNG\r\n\x1a\nposter", "image/png")},
+    ).json()
+    updated = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"]),
+            "poster_asset_id": poster["id"],
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert updated.status_code == 200
+    free_draft = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json={**_variant_payload(), "coin_cost": 0},
+    )
+    assert free_draft.status_code == 200
+    free_publish = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
+        headers=superuser_token_headers,
+    )
+    assert free_publish.status_code == 422
+    assert "priced five-second variant" in free_publish.json()["detail"]
+    paid_draft = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json=_variant_payload(),
+    )
+    assert paid_draft.status_code == 200
+    two_image_draft = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"], input_image_count=2),
+            "poster_asset_id": poster["id"],
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert two_image_draft.status_code == 200
+    two_image_publish = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
+        headers=superuser_token_headers,
+    )
+    assert two_image_publish.status_code == 422
+    one_image_draft = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"]),
+            "poster_asset_id": poster["id"],
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert one_image_draft.status_code == 200
+    published = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/publish",
+        headers=superuser_token_headers,
+    )
+    assert published.status_code == 200
+    free_edit = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json={**_variant_payload(), "coin_cost": 0},
+    )
+    assert free_edit.status_code == 422
+    ten_second_edit = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_variant_payload(duration=10, model="wan-video/wan-2.7-r2v"),
+            "coin_cost": 12,
+        },
+    )
+    assert ten_second_edit.status_code == 422
+    extra_variant = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants",
+        headers=superuser_token_headers,
+        json=_variant_payload(),
+    )
+    assert extra_variant.status_code == 422
+    assert "exactly one enabled variant" in extra_variant.json()["detail"]
+    two_image_edit = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"], input_image_count=2),
+            "poster_asset_id": poster["id"],
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert two_image_edit.status_code == 422
+    remove_live_cover = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json={
+            **_effect_payload(category["id"], effect["slug"]),
+            "preview_asset_id": preview["id"],
+        },
+    )
+    assert remove_live_cover.status_code == 422
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    creative = next(
+        item for item in catalog["categories"] if item["slug"] == "character"
+    )
+    assert creative["effects"][0]["preview_video_url"] == (
+        f"{settings.API_V1_STR}/app/media-assets/{preview['id']}"
+    )
+    with monkeypatch.context() as public_launch:
+        public_launch.setattr(settings, "ENVIRONMENT", "staging")
+        public_launch.setattr(settings, "APP_LAUNCH_EFFECT_SLUGS", [effect["slug"]])
+        assert public_launch_catalog_available(db)
+    variant_config = db.get(AppEffectVariant, uuid.UUID(variant["id"]))
+    assert variant_config is not None
+    variant_config.coin_cost = 0
+    db.add(variant_config)
+    db.commit()
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    assert not any(item["slug"] == "character" for item in catalog["categories"])
+    with monkeypatch.context() as public_launch:
+        public_launch.setattr(settings, "ENVIRONMENT", "staging")
+        public_launch.setattr(settings, "APP_LAUNCH_EFFECT_SLUGS", [effect["slug"]])
+        assert not public_launch_catalog_available(db)
+    assert (
+        client.get(f"{settings.API_V1_STR}/app/effects/{effect['slug']}").status_code
+        == 404
+    )
+    assert (
+        client.get(
+            f"{settings.API_V1_STR}/app/media-assets/{poster['id']}",
+            follow_redirects=False,
+        ).status_code
+        == 404
+    )
+    variant_config.coin_cost = 12
+    variant_config.duration_seconds = 10
+    db.add(variant_config)
+    db.commit()
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    assert not any(item["slug"] == "character" for item in catalog["categories"])
+    variant_config.duration_seconds = 5
+    variant_config.provider = "unsupported"
+    db.add(variant_config)
+    db.commit()
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    assert not any(item["slug"] == "character" for item in catalog["categories"])
+    variant_config.provider = "replicate"
+    db.add(variant_config)
+    db.commit()
+    asset = db.get(AppManagedMediaAsset, uuid.UUID(preview["id"]))
+    assert asset is not None
+    asset.status = "inactive"
+    db.add(asset)
+    db.commit()
+    catalog = client.get(f"{settings.API_V1_STR}/app/effect-catalog").json()
+    assert not any(item["slug"] == "character" for item in catalog["categories"])
+    assert (
+        client.get(f"{settings.API_V1_STR}/app/effects/{effect['slug']}").status_code
+        == 404
+    )
+    assert (
+        client.get(
+            f"{settings.API_V1_STR}/app/media-assets/{poster['id']}",
+            follow_redirects=False,
+        ).status_code
+        == 404
+    )
 
 
 def test_admin_category_defaults_publish_validation_and_public_etag(
@@ -624,6 +849,43 @@ def test_admin_variant_lifecycle_and_publish_guards(
         headers=superuser_token_headers,
     )
     assert published.status_code == 200
+    invalid_added_variant = client.post(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants",
+        headers=superuser_token_headers,
+        json=_variant_payload(
+            duration=15,
+            model="bytedance/seedance-2.0",
+            negative_prompt="not-supported",
+        ),
+    )
+    assert invalid_added_variant.status_code == 422
+    invalid_updated_variant = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json=_variant_payload(
+            duration=15,
+            model="bytedance/seedance-2.0",
+            negative_prompt="not-supported",
+        ),
+    )
+    assert invalid_updated_variant.status_code == 422
+    last_variant_disabled = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+        json={**_variant_payload(), "is_enabled": False},
+    )
+    assert last_variant_disabled.status_code == 422
+    last_variant_deleted = client.delete(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}/variants/{variant['id']}",
+        headers=superuser_token_headers,
+    )
+    assert last_variant_deleted.status_code == 422
+    invalid_image_count = client.put(
+        f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
+        headers=superuser_token_headers,
+        json=_effect_payload(category["id"], effect["slug"], input_image_count=2),
+    )
+    assert invalid_image_count.status_code == 422
     archived = client.delete(
         f"{settings.API_V1_STR}/admin/app/effects/{effect['id']}",
         headers=superuser_token_headers,

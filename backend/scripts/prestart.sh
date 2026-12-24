@@ -6,8 +6,6 @@ set -x
 # Let the DB start
 python app/backend_pre_start.py
 
-# Run migrations
-alembic upgrade head
-
-# Create initial data in DB
-python app/initial_data.py
+# A pre-deploy command must never migrate or initialize a hosted database.
+# The migration and first-user steps are separate reviewed operations.
+python -m app.schema_readiness

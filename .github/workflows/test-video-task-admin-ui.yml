@@ -2,7 +2,7 @@ name: Test Video Task Admin UI
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/pilot-five-global-one-20261101]
     paths: [frontend/**, .github/workflows/test-video-task-admin-ui.yml]
   pull_request:
     paths: [frontend/**, .github/workflows/test-video-task-admin-ui.yml]

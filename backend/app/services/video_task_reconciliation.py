@@ -18,9 +18,16 @@ from app.core.config import settings
 from app.core.db import engine
 from app.models import AppVideoTask
 from app.services.coin_wallet import refund_video_task
+from app.services.fal_video import (
+    FalAPIError,
+    FalConfigurationError,
+    FalVideoClient,
+    get_fal_video_client,
+)
 from app.services.replicate_video import (
     ReplicateAPIError,
     ReplicateConfigurationError,
+    ReplicateVideoClient,
     get_replicate_video_client,
 )
 from app.services.video_generation import VideoTaskResult, VideoTaskStatus
@@ -115,13 +122,21 @@ async def reconcile_task(*, session: Session, task_id: uuid.UUID) -> AppVideoTas
     # Release the DB lock during provider I/O, then refresh under the same lock.
     provider_id = task.provider_task_id
     session.commit()
-    client = None
+    client: FalVideoClient | ReplicateVideoClient | None = None
     try:
-        client = get_replicate_video_client()
+        if task.provider == "fal":
+            client = get_fal_video_client()
+        elif task.provider == "replicate":
+            client = get_replicate_video_client()
+        else:
+            raise VideoTaskStateError("Unsupported video provider")
+        assert client is not None
         async with asyncio.timeout(10):
             result = await client.get_task(provider_id)
     except (
         httpx.HTTPError,
+        FalAPIError,
+        FalConfigurationError,
         ReplicateAPIError,
         ReplicateConfigurationError,
         TimeoutError,
@@ -157,7 +172,7 @@ async def _reconcile_due_tasks() -> int:
                 select(AppVideoTask.id)
                 .where(
                     col(AppVideoTask.status).in_(PROVIDER_ACTIVE_STATUSES),
-                    AppVideoTask.provider == "replicate",
+                    col(AppVideoTask.provider).in_(("replicate", "fal")),
                     col(AppVideoTask.provider_task_id).is_not(None),
                     or_(
                         col(AppVideoTask.provider_next_check_at).is_(None),

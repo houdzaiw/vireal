@@ -104,6 +104,7 @@ def test_new_business_identity_requires_open_registration_and_signed_region(
         is None
     )
     monkeypatch.setattr(settings, "APP_PUBLIC_REGISTRATION_ENABLED", True)
+    monkeypatch.setattr(settings, "APP_PUBLIC_MARKET_COUNTRIES", ["US"])
     allowed = {**headers, **signed_headers(path, "POST", "US")}
     response = client.post(path, headers=allowed)
     assert response.status_code == 200 and response.json()["is_new_user"]
@@ -172,6 +173,99 @@ def test_clerk_session_creates_one_app_user_and_updates_login_summary(
         )
     ).all()
     assert len(app_sessions) == 2
+
+
+def test_deletion_request_stops_new_clerk_sessions_and_identity_refresh(
+    client: TestClient,
+    db: Session,
+    clerk_mode: FakeClerkService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    subject = "deletion-" + str(uuid.uuid4())
+    clerk_mode.claims = replace(
+        clerk_mode.claims, subject=subject, session_id="sess-" + subject
+    )
+    headers = {"Authorization": "Bearer clerk-token"}
+    initialized = client.post("/api/v1/app/auth/session", headers=headers)
+    assert initialized.status_code == 200
+    user_id = uuid.UUID(initialized.json()["app_user"]["id"])
+    monkeypatch.setattr(settings, "APP_ACCOUNT_DELETION_DAYS", 14)
+    monkeypatch.setattr(
+        settings, "APP_ACCOUNT_DELETION_RETENTION_NOTICE", "Synthetic test policy."
+    )
+    deletion = client.post(
+        "/api/v1/app/users/me/deletion-request",
+        headers=headers,
+        json={"confirm": True},
+    )
+    assert deletion.status_code == 200
+
+    monkeypatch.setattr(
+        clerk_mode,
+        "get_user_profile",
+        lambda _subject: ClerkUserProfile(
+            primary_email="changed@example.com",
+            email_verified=True,
+            providers=("apple",),
+        ),
+    )
+    existing = client.post("/api/v1/app/auth/session", headers=headers)
+    assert existing.status_code == 200
+    assert existing.json()["app_user"]["identity"]["email"] == "invited@example.com"
+    assert existing.json()["app_user"]["identity"]["login_count"] == 1
+    assert existing.json()["internal_generation_allowed"] is False
+    assert existing.json()["generation_acceptance_read_allowed"] is False
+    assert (
+        client.get("/api/v1/app/users/me/deletion-request", headers=headers).status_code
+        == 200
+    )
+
+    clerk_mode.claims = replace(clerk_mode.claims, session_id="sess_after_" + subject)
+    new_session = client.post("/api/v1/app/auth/session", headers=headers)
+    assert new_session.status_code == 403
+    assert new_session.json()["detail"] == "Account deletion is pending"
+    db.expire_all()
+    identity = db.exec(
+        select(AppUserIdentity).where(AppUserIdentity.app_user_id == user_id)
+    ).one()
+    assert identity.primary_email == "invited@example.com"
+    assert identity.login_count == 1
+    assert (
+        len(
+            db.exec(
+                select(AppUserSession).where(AppUserSession.app_user_id == user_id)
+            ).all()
+        )
+        == 1
+    )
+
+
+def test_native_and_web_sessions_share_user_but_logout_is_isolated(
+    client: TestClient,
+    clerk_mode: FakeClerkService,
+) -> None:
+    subject = "native-" + str(uuid.uuid4())
+    web = replace(clerk_mode.claims, subject=subject, session_id="web-" + subject)
+    native = replace(web, session_id="ios-" + subject, authorized_party=None)
+    headers = {"Authorization": "Bearer clerk-token"}
+    clerk_mode.claims = web
+    web_response = client.post("/api/v1/app/auth/session", headers=headers)
+    assert web_response.status_code == 200
+    clerk_mode.claims = native
+    native_response = client.post("/api/v1/app/auth/session", headers=headers)
+    assert native_response.status_code == 200
+    assert (
+        native_response.json()["app_user"]["id"]
+        == web_response.json()["app_user"]["id"]
+    )
+    assert native_response.json()["is_new_user"] is False
+    assert client.get("/api/v1/app/wallet", headers=headers).status_code == 200
+    assert client.post("/api/v1/app/auth/logout", headers=headers).status_code == 200
+    assert client.get("/api/v1/app/users/me", headers=headers).status_code == 403
+    assert client.post("/api/v1/app/auth/session", headers=headers).status_code == 403
+    clerk_mode.claims = web
+    assert client.get("/api/v1/app/users/me", headers=headers).status_code == 200
+    assert clerk_mode.revoked_session_ids == [native.session_id]
 
 
 def test_clerk_logout_immediately_revokes_local_session(
