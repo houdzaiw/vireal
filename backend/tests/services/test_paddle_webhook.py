@@ -5,7 +5,10 @@ import hmac
 
 import pytest
 
-from app.services.paddle_webhook import verify_paddle_signature
+from app.services.paddle_webhook import (
+    validated_completed_purchase,
+    verify_paddle_signature,
+)
 
 SECRET = "pdl_ntfset_synthetic_test_secret"
 NOW = 1_797_000_000
@@ -70,3 +73,75 @@ def test_fails_closed_on_missing_secret_or_transformed_body():
             endpoint_secret=SECRET,
             now=NOW,  # type: ignore[arg-type]
         )
+
+
+def completed_event() -> dict:
+    return {
+        "event_id": "evt_synthetic",
+        "event_type": "transaction.completed",
+        "data": {
+            "id": "txn_synthetic",
+            "status": "completed",
+            "collection_mode": "automatic",
+            "subscription_id": None,
+            "custom_data": {"vireal_purchase_id": "purchase-synthetic"},
+            "currency_code": "USD",
+            "items": [
+                {"quantity": 1, "price": {"id": "pri_synthetic", "billing_cycle": None}}
+            ],
+            "details": {
+                "line_items": [{"price_id": "pri_synthetic", "quantity": 1}],
+                "totals": {"grand_total": "599"},
+            },
+        },
+    }
+
+
+def validate(event: dict) -> None:
+    validated_completed_purchase(
+        event,
+        expected_transaction_id="txn_synthetic",
+        expected_purchase_id="purchase-synthetic",
+        expected_price_id="pri_synthetic",
+    )
+
+
+def test_completed_one_time_purchase_matches_expected_transaction():
+    result = validated_completed_purchase(
+        completed_event(),
+        expected_transaction_id="txn_synthetic",
+        expected_purchase_id="purchase-synthetic",
+        expected_price_id="pri_synthetic",
+    )
+    assert result.event_id == "evt_synthetic"
+    assert result.amount == 599
+    assert result.currency == "USD"
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (("event_type",), "transaction.paid"),
+        (("data", "id"), "txn_other"),
+        (("data", "status"), "paid"),
+        (("data", "collection_mode"), "manual"),
+        (("data", "subscription_id"), "sub_other"),
+        (("data", "custom_data", "vireal_purchase_id"), "other"),
+        (("data", "items", 0, "quantity"), 2),
+        (("data", "items", 0, "price", "id"), "pri_other"),
+        (("data", "items", 0, "price", "billing_cycle"), {"interval": "month"}),
+        (("data", "details", "line_items", 0, "price_id"), "pri_other"),
+        (("data", "details", "totals", "grand_total"), "0"),
+        (("data", "currency_code"), "INVALID"),
+    ],
+)
+def test_rejects_completed_event_that_does_not_match_local_purchase(
+    path: tuple, value: object
+):
+    event = completed_event()
+    target = event
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+    with pytest.raises(ValueError):
+        validate(event)
