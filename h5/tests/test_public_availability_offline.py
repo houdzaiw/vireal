@@ -45,6 +45,7 @@ class PublicAvailabilityOfflineTests(unittest.TestCase):
         for arg in function.args.args:
             arg.annotation = None
         settings = SimpleNamespace(
+            ENVIRONMENT="production",
             APP_GLOBAL_DAILY_REAL_SUBMISSIONS=30,
             APP_GLOBAL_MAX_CONCURRENT_VIDEO_TASKS=1,
             APP_PILOT_ENABLED=pilot_mode,
@@ -56,6 +57,7 @@ class PublicAvailabilityOfflineTests(unittest.TestCase):
             PAYPAL_ENABLED=recharge,
             APP_SUPPORT_EMAIL="support@example.invalid",
             APP_GENERATION_ACCEPTANCE_ENABLED=generation_mode,
+            APP_GENERATION_ACCEPTANCE_EFFECT_SLUG=None,
             APP_PAYMENT_ONLY_ACCEPTANCE_ENABLED=payment_mode,
             APP_CONTROLLED_CN_ACCOUNT_SETUP_ENABLED=setup_mode,
             APP_GENERATION_ACCEPTANCE_EXPIRES_AT=None,
@@ -83,6 +85,10 @@ class PublicAvailabilityOfflineTests(unittest.TestCase):
             "generation_acceptance_task": lambda *_: None,
             "generation_acceptance_window_open": lambda: window_open,
             "generation_acceptance_mode_safe": lambda: window_open,
+            "generation_acceptance_country_allowed": lambda _: (
+                country == "CN"
+                or (settings.ENVIRONMENT == "staging" and country not in (None, "XX"))
+            ),
             "payment_only_user": lambda *_: None,
             "payment_only_order_created": lambda *_: False,
             "grant_for_user": lambda *_: None,
@@ -201,7 +207,8 @@ class PublicAvailabilityOfflineTests(unittest.TestCase):
             "generation_enabled",
         ):
             self.assertIs(data[key], False)
-        self.assertFalse(any("budget" in key or "cost" in key for key in data))
+        self.assertFalse(any("budget" in key for key in data))
+        self.assertIsNone(data["generation_acceptance_coin_cost"])
 
     def test_pilot_hints_do_not_open_switches_or_publish_invitations(self):
         data = self.config(pilot_mode=True, pilot_member=True)

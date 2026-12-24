@@ -822,13 +822,25 @@ test("staging one-time generation presents only the server-pinned pet variant", 
   assert.doesNotMatch(r.html, /type="file"|data-generate\b/)
   assertNoBusiness(r)
 })
+for (const country of ["US", "HK"]) {
+  test(`staging pet generation follows the server grant in signed ${country} region`, async () => {
+    const pet = { ...dance, slug: "pet-motion-1", variants: [{ id: "pet-5", coin_cost: 4, duration_seconds: 5 }] }
+    const petCatalog = { categories: [{ ...catalog.categories[0], slug: "pet", effects: [pet] }] }
+    const r = runtime({ hash: "#generate?video=pet-motion-1", search: "?generation_acceptance=1",
+      config: { ...genConfig(), country, generation_acceptance_effect_slug: "pet-motion-1", generation_acceptance_coin_cost: 4 },
+      effectCatalog: petCatalog, sdk: signedInSDK() })
+    await r.settle()
+    assert.equal(r.uploadsAllowed(), true)
+    assert.equal(r.generationAllowed(), true)
+    assertNoBusiness(r)
+  })
+}
 for (const [name, override] of [
   ["expired", { generation_acceptance_expires_at: new Date(Date.now() - 1000).toISOString() }],
   ["far-future-invalid-window", { generation_acceptance_expires_at: "2099-01-01T00:00:00Z" }],
   ["missing-window", { generation_acceptance_expires_at: null }],
   ["wrong-account", { generation_acceptance_allowed: false }],
   ["used-slot", { generation_acceptance_task_id: "offline-existing-task" }],
-  ["HK-not-CN", { country: "HK" }],
   ["mode-off", { generation_acceptance_mode: false }],
 ]) {
   test(`ordinary true hints cannot bypass private generation ${name}`, async () => {

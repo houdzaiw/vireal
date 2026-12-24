@@ -1,4 +1,9 @@
-"""Offline provenance/guard checks. Never import application settings or DB fixtures."""
+"""Historical fixed-diff audit against the 2026 pilot baseline.
+
+Retained for provenance, but excluded from the current offline regression suite:
+later reviewed staging and global launch work changed its pinned source files.
+Never import application settings or DB fixtures here.
+"""
 
 import ast
 import json
