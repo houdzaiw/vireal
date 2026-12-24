@@ -68,8 +68,9 @@ def generation_acceptance_user(
     verify_profile: bool = False,
 ) -> AppUser | None:
     # Reading an existing task is allowed after expiry, never another submission.
-    if not generation_acceptance_mode_safe() or not generation_acceptance_country_allowed(
-        request
+    if (
+        not generation_acceptance_mode_safe()
+        or not generation_acceptance_country_allowed(request)
     ):
         return None
     claims = claims or getattr(request.state, "clerk_claims", None)
